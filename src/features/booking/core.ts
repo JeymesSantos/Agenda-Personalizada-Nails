@@ -72,12 +72,26 @@ async function loadSchedule(
   return { business, workingHours, exceptions, appointments }
 }
 
+async function appointmentTiming(businessId: string, serviceId: string, id?: string) {
+  if (!id) return null
+  const a = await prisma.appointment.findFirst({
+    where: { id, businessId, serviceId },
+    select: { packageSession: { select: { durationMin: true, bufferMin: true } } },
+  })
+  return a?.packageSession ?? null
+}
+
 /** Slots do serviço num dia (data local "YYYY-MM-DD"). */
 export async function slotsForDay(
   businessId: string,
   serviceId: string,
   ymd: string,
-  options: { ignoreAppointmentId?: string; now?: Date; minNoticeMin?: number } = {},
+  options: {
+    ignoreAppointmentId?: string
+    now?: Date
+    minNoticeMin?: number
+    serviceTiming?: { durationMin: number; bufferMin: number }
+  } = {},
 ): Promise<Slot[]> {
   const business = await prisma.business.findUniqueOrThrow({
     where: { id: businessId },
@@ -87,6 +101,10 @@ export async function slotsForDay(
   if (!day) throw new BookingError("Data inválida.", "INVALID")
   const service = await prisma.service.findFirst({ where: { id: serviceId, businessId } })
   if (!service) throw new BookingError("Serviço não encontrado.", "NOT_FOUND")
+
+  const timing =
+    options.serviceTiming ??
+    (await appointmentTiming(businessId, serviceId, options.ignoreAppointmentId))
 
   const { workingHours, exceptions, appointments } = await loadSchedule(
     businessId,
@@ -99,7 +117,7 @@ export async function slotsForDay(
     workingHours,
     exceptions,
     appointments,
-    service,
+    service: timing ? { ...service, ...timing } : service,
     stepMin: business.slotStepMinutes,
     now: options.now ?? new Date(),
     minNoticeMin: options.minNoticeMin ?? 0,
@@ -120,6 +138,7 @@ export async function monthAvailability(
   })
   const service = await prisma.service.findFirst({ where: { id: serviceId, businessId } })
   if (!service) throw new BookingError("Serviço não encontrado.", "NOT_FOUND")
+  const timing = await appointmentTiming(businessId, serviceId, options.ignoreAppointmentId)
   const start = new TZDate(year, monthIndex, 1, 0, 0, 0, business.timezone)
   const end = new TZDate(year, monthIndex + 1, 1, 0, 0, 0, business.timezone)
   const { workingHours, exceptions, appointments } = await loadSchedule(
@@ -133,13 +152,14 @@ export async function monthAvailability(
     workingHours,
     exceptions,
     appointments,
-    service,
+    service: timing ? { ...service, ...timing } : service,
     stepMin: business.slotStepMinutes,
     now: options.now ?? new Date(),
   })
 }
 
 export type BookInput = {
+  packageSessionId?: string
   businessId: string
   clientId: string
   serviceId: string
@@ -163,6 +183,11 @@ export async function bookAppointment(input: BookInput) {
 }
 
 async function reserve(input: BookInput) {
+  if (
+    input.packageSessionId &&
+    (!Number.isFinite(input.startsAt.getTime()) || input.startsAt <= new Date())
+  )
+    throw new BookingError("Escolha um horário futuro válido.", "INVALID")
   const service = await prisma.service.findFirst({
     where: { id: input.serviceId, businessId: input.businessId },
   })
@@ -175,6 +200,50 @@ async function reserve(input: BookInput) {
     try {
       return await prisma.$transaction(
         async (tx) => {
+          const previous = input.rescheduleId
+            ? await tx.appointment.findFirst({
+                where: {
+                  id: input.rescheduleId,
+                  businessId: input.businessId,
+                  clientId: input.clientId,
+                },
+              })
+            : null
+          if (input.rescheduleId && !previous)
+            throw new BookingError("Agendamento não encontrado.", "NOT_FOUND")
+          const sessionId = previous?.packageSessionId ?? input.packageSessionId
+          const session = sessionId
+            ? await tx.packageSession.findFirst({
+                where: {
+                  id: sessionId,
+                  package: { businessId: input.businessId, clientId: input.clientId },
+                },
+              })
+            : null
+          if (sessionId && !session) throw new BookingError("Sessão não encontrada.", "NOT_FOUND")
+          if (session && session.serviceId !== input.serviceId)
+            throw new BookingError(
+              "O serviço desta sessão faz parte do pacote e não pode ser trocado.",
+              "INVALID",
+            )
+          if (session) {
+            const occupied = await tx.appointment.findFirst({
+              where: {
+                packageSessionId: session.id,
+                status: { in: ACTIVE_STATUSES },
+                ...(previous ? { id: { not: previous.id } } : {}),
+              },
+              select: { id: true },
+            })
+            if (occupied)
+              throw new BookingError("Esta sessão já está agendada ou foi concluída.", "INVALID")
+          }
+          const reservedServiceEndsAt = session
+            ? addMinutes(input.startsAt, session.durationMin)
+            : serviceEndsAt
+          const reservedEndsAt = session
+            ? addMinutes(reservedServiceEndsAt, session.bufferMin)
+            : endsAt
           const business = await tx.business.findUniqueOrThrow({
             where: { id: input.businessId },
             select: { timezone: true, codePrefix: true },
@@ -202,7 +271,7 @@ async function reserve(input: BookInput) {
             }),
           ])
 
-          const ok = isBookable(input.startsAt, endsAt, {
+          const ok = isBookable(input.startsAt, reservedEndsAt, {
             timezone: business.timezone,
             workingHours,
             exceptions,
@@ -230,15 +299,15 @@ async function reserve(input: BookInput) {
               data: {
                 serviceId: service.id,
                 startsAt: input.startsAt,
-                serviceEndsAt,
-                endsAt,
-                priceCents: service.priceCents,
+                serviceEndsAt: reservedServiceEndsAt,
+                endsAt: reservedEndsAt,
+                priceCents: session?.priceCents ?? service.priceCents,
                 note: input.note ?? undefined,
                 notices: {
                   create: {
                     message: appointmentNotice(
                       "RESCHEDULED",
-                      service.title,
+                      session?.serviceTitle ?? service.title,
                       input.startsAt,
                       business.timezone,
                       previous.startsAt,
@@ -258,12 +327,13 @@ async function reserve(input: BookInput) {
               serviceId: service.id,
               code,
               startsAt: input.startsAt,
-              serviceEndsAt,
-              endsAt,
+              serviceEndsAt: reservedServiceEndsAt,
+              endsAt: reservedEndsAt,
               status: input.status,
               origin: input.origin,
               note: input.note ?? null,
-              priceCents: service.priceCents,
+              priceCents: session?.priceCents ?? service.priceCents,
+              packageSessionId: session?.id,
             },
           })
         },

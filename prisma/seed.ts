@@ -48,6 +48,8 @@ async function main() {
   await prisma.backgroundMedia.deleteMany()
   await prisma.reminder.deleteMany()
   await prisma.appointment.deleteMany()
+  await prisma.clientPackage.deleteMany()
+  await prisma.packageTemplate.deleteMany()
   await prisma.clientNote.deleteMany()
   await prisma.photo.deleteMany()
   await prisma.album.deleteMany()

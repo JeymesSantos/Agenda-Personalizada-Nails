@@ -131,14 +131,21 @@ export async function deleteServiceAction(serviceId: string): Promise<{ error?: 
   const business = await ownerBusiness()
   const service = await prisma.service.findFirst({
     where: { id: serviceId, businessId: business.id },
-    include: { _count: { select: { appointments: true } } },
+    include: {
+      _count: { select: { appointments: true, packageItems: true, packageSessions: true } },
+    },
   })
   if (!service) return { error: "Serviço não encontrado." }
-  if (service._count.appointments > 0) {
+  if (
+    service._count.appointments > 0 ||
+    service._count.packageItems > 0 ||
+    service._count.packageSessions > 0
+  ) {
     await prisma.service.update({ where: { id: serviceId }, data: { visible: false } })
     revalidateServices()
     return {
-      error: "Esse serviço tem agendamentos no histórico, então foi ocultado em vez de excluído.",
+      error:
+        "Esse serviço está vinculado a agendamentos ou pacotes, então foi ocultado em vez de excluído.",
     }
   }
   await prisma.service.delete({ where: { id: serviceId } })

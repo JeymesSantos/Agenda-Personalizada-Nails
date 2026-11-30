@@ -25,11 +25,16 @@ export default async function ServicosPage() {
         variant="heading"
         title="Serviços"
         actions={
-          <Button asChild>
-            <Link href="/admin/servicos/novo">
-              <PlusIcon /> Novo serviço
-            </Link>
-          </Button>
+          <>
+            <Button asChild variant="secondary">
+              <Link href="/admin/servicos/pacotes">Pacotes</Link>
+            </Button>
+            <Button asChild>
+              <Link href="/admin/servicos/novo">
+                <PlusIcon /> Novo serviço
+              </Link>
+            </Button>
+          </>
         }
       />
       {services.length === 0 ? (

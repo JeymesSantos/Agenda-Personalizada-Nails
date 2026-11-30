@@ -111,9 +111,10 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  ownedBusiness Business?     @relation("BusinessOwner")
-  appointments  Appointment[] @relation("AppointmentClient")
+  ownedBusiness Business?       @relation("BusinessOwner")
+  appointments  Appointment[]   @relation("AppointmentClient")
   notes         ClientNote[]
+  packages      ClientPackage[]
 
   @@index([role])
 }
@@ -141,16 +142,18 @@ model Business {
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
-  owner        User                @relation("BusinessOwner", fields: [ownerId], references: [id])
-  categories   ServiceCategory[]
-  services     Service[]
-  workingHours WorkingHours[]
-  exceptions   ScheduleException[]
-  appointments Appointment[]
-  clientNotes  ClientNote[]
-  albums       Album[]
-  photos       Photo[]
-  expenses     Expense[]
+  owner            User                @relation("BusinessOwner", fields: [ownerId], references: [id])
+  categories       ServiceCategory[]
+  services         Service[]
+  workingHours     WorkingHours[]
+  exceptions       ScheduleException[]
+  appointments     Appointment[]
+  clientNotes      ClientNote[]
+  albums           Album[]
+  photos           Photo[]
+  expenses         Expense[]
+  packageTemplates PackageTemplate[]
+  clientPackages   ClientPackage[]
 
   backgroundMedia       BackgroundMedia[]
   backgroundAssignments BackgroundAssignment[]
@@ -187,10 +190,12 @@ model Service {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  business     Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  category     ServiceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
-  appointments Appointment[]
-  photos       Photo[]
+  business        Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  category        ServiceCategory?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  appointments    Appointment[]
+  photos          Photo[]
+  packageItems    PackageTemplateItem[]
+  packageSessions PackageSession[]
 
   @@index([businessId, visible, order])
 }
@@ -229,25 +234,27 @@ model ScheduleException {
 }
 
 model Appointment {
-  id            String            @id @default(cuid())
-  businessId    String
-  clientId      String
-  serviceId     String
-  code          String            @unique
-  startsAt      DateTime
+  id               String            @id @default(cuid())
+  businessId       String
+  clientId         String
+  serviceId        String
+  code             String            @unique
+  startsAt         DateTime
   /// Fim do atendimento com a cliente (sem reorganização).
-  serviceEndsAt DateTime
+  serviceEndsAt    DateTime
   /// Fim do bloqueio na agenda (atendimento + reorganização).
-  endsAt        DateTime
-  status        AppointmentStatus @default(PENDING)
-  origin        AppointmentOrigin @default(CLIENT)
-  note          String?
-  priceCents    Int
-  manageToken   String            @unique @default(cuid())
-  cancelledAt   DateTime?
-  cancelledBy   Role?
-  createdAt     DateTime          @default(now())
-  updatedAt     DateTime          @updatedAt
+  endsAt           DateTime
+  status           AppointmentStatus @default(PENDING)
+  origin           AppointmentOrigin @default(CLIENT)
+  note             String?
+  priceCents       Int
+  manageToken      String            @unique @default(cuid())
+  cancelledAt      DateTime?
+  cancelledBy      Role?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  packageSessionId String?
+  packageSession   PackageSession?   @relation(fields: [packageSessionId], references: [id])
 
   business  Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
   client    User                @relation("AppointmentClient", fields: [clientId], references: [id])
@@ -258,6 +265,63 @@ model Appointment {
   @@index([businessId, startsAt])
   @@index([businessId, status])
   @@index([clientId, startsAt])
+  @@index([packageSessionId, status])
+}
+
+model PackageTemplate {
+  id         String                @id @default(cuid())
+  businessId String
+  title      String
+  priceCents Int
+  active     Boolean               @default(true)
+  createdAt  DateTime              @default(now())
+  business   Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  items      PackageTemplateItem[]
+
+  @@index([businessId, active])
+}
+
+model PackageTemplateItem {
+  id         String          @id @default(cuid())
+  templateId String
+  serviceId  String
+  quantity   Int
+  order      Int
+  template   PackageTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  service    Service         @relation(fields: [serviceId], references: [id])
+
+  @@unique([templateId, serviceId])
+}
+
+/// Condições contratadas: independentes de alterações posteriores do modelo.
+model ClientPackage {
+  id         String           @id @default(cuid())
+  businessId String
+  clientId   String
+  title      String
+  priceCents Int
+  createdAt  DateTime         @default(now())
+  business   Business         @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  client     User             @relation(fields: [clientId], references: [id])
+  sessions   PackageSession[]
+
+  @@index([businessId, clientId, createdAt])
+}
+
+model PackageSession {
+  id           String        @id @default(cuid())
+  packageId    String
+  serviceId    String
+  serviceTitle String
+  durationMin  Int
+  bufferMin    Int
+  priceCents   Int
+  position     Int
+  package      ClientPackage @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  service      Service       @relation(fields: [serviceId], references: [id])
+  appointments Appointment[]
+
+  @@unique([packageId, position])
 }
 
 model ClientNote {

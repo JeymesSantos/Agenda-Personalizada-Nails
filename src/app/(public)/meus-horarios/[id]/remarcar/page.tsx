@@ -48,7 +48,7 @@ export default async function RemarcarPage({
   }
 
   /* ---- trocar serviço: lista ---- */
-  if (sp.trocar === "1") {
+  if (sp.trocar === "1" && !a.packageSessionId) {
     const services = await listPublicServices(a.businessId)
     return (
       <main className="mx-auto flex w-full max-w-[640px] flex-col gap-6 px-5 pt-8 pb-10 lg:pt-12">
@@ -84,10 +84,18 @@ export default async function RemarcarPage({
     )
   }
 
-  const serviceId = typeof sp.servico === "string" ? sp.servico : a.serviceId
+  const serviceId = !a.packageSessionId && typeof sp.servico === "string" ? sp.servico : a.serviceId
   const service =
     serviceId === a.serviceId
-      ? a.service
+      ? a.packageSession
+        ? {
+            ...a.service,
+            title: a.packageSession.serviceTitle,
+            durationMin: a.packageSession.durationMin,
+            bufferMin: a.packageSession.bufferMin,
+            priceCents: a.packageSession.priceCents,
+          }
+        : a.service
       : (await listPublicServices(a.businessId)).find((s) => s.id === serviceId)
   if (!service) notFound()
 

@@ -76,11 +76,7 @@ for (const viewport of [
       )
 
       await page.goto("/admin/servicos")
-      await page
-        .locator('main a[href^="/admin/servicos/"]')
-        .filter({ hasNotText: "Novo" })
-        .first()
-        .click()
+      await page.getByRole("link", { name: "Editar", exact: true }).first().click()
       await page
         .getByRole("button", { name: "Ajustar enquadramento da foto", exact: true })
         .first()

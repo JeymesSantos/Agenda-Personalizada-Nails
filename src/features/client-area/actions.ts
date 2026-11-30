@@ -72,7 +72,11 @@ export async function rescheduleMyAppointmentAction(
   if (Number.isNaN(startsAt.getTime()) || startsAt.getTime() < now.getTime())
     return { error: "Escolha um horário válido." }
   const service = await prisma.service.findFirst({
-    where: { id: serviceId, businessId: a.businessId, visible: true },
+    where: {
+      id: serviceId,
+      businessId: a.businessId,
+      ...(a.packageSessionId ? {} : { visible: true }),
+    },
   })
   if (!service) return { error: "Serviço indisponível." }
   try {

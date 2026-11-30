@@ -37,6 +37,13 @@ export async function getMyAppointments(access: NonNullable<ClientAccess>, now: 
       where: { clientId, ...(access.kind === "token" ? { id: access.appointmentId } : {}) },
       include: {
         service: true,
+        packageSession: {
+          select: {
+            serviceTitle: true,
+            position: true,
+            package: { select: { title: true, _count: { select: { sessions: true } } } },
+          },
+        },
         notices: { orderBy: { createdAt: "desc" }, take: 5 },
         business: { select: { timezone: true, cancelMinHours: true, whatsapp: true, name: true } },
       },
@@ -59,7 +66,13 @@ export async function getMyAppointment(id: string, access: ClientAccess) {
       clientId: access.clientId,
       ...(access.kind === "token" ? { manageToken: access.token } : {}),
     },
-    include: { service: true, business: true },
+    include: {
+      service: true,
+      business: true,
+      packageSession: {
+        select: { serviceTitle: true, durationMin: true, bufferMin: true, priceCents: true },
+      },
+    },
   })
   return a
 }
