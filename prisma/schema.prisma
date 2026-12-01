@@ -269,14 +269,18 @@ model Appointment {
 }
 
 model PackageTemplate {
-  id         String                @id @default(cuid())
-  businessId String
-  title      String
-  priceCents Int
-  active     Boolean               @default(true)
-  createdAt  DateTime              @default(now())
-  business   Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  items      PackageTemplateItem[]
+  id          String                @id @default(cuid())
+  businessId  String
+  title       String
+  description String                @default("")
+  photoUrls   String[]              @default([])
+  photoFocus  Json                  @default("{}")
+  priceCents  Int
+  active      Boolean               @default(true)
+  order       Int                   @default(0)
+  createdAt   DateTime              @default(now())
+  business    Business              @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  items       PackageTemplateItem[]
 
   @@index([businessId, active])
 }

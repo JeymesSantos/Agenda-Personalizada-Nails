@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { serviceSchema } from "@/features/services/schemas"
 
 export const packageSchema = z
   .object({
@@ -12,6 +13,9 @@ export const packageSchema = z
       .int()
       .min(0, "O valor do pacote não pode ser negativo.")
       .max(100_000_000, "O valor máximo do pacote é R$ 1.000.000,00."),
+    description: serviceSchema.shape.description.default(""),
+    photoUrls: serviceSchema.shape.photoUrls,
+    photoFocus: serviceSchema.shape.photoFocus,
     items: z
       .array(
         z.object({

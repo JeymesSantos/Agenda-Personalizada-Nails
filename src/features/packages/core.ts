@@ -63,6 +63,7 @@ export async function listClientPackages(businessId: string, clientId: string) {
         orderBy: { position: "asc" },
         select: {
           id: true,
+          serviceId: true,
           position: true,
           serviceTitle: true,
           appointments: {

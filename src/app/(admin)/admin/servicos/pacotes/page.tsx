@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { photoPosition } from "@/lib/media-focus"
 import { PageHeader } from "@/components/layout/page-header"
 import { Button } from "@/components/ui/button"
 import { TemplateManager } from "@/features/packages/components/template-manager"
@@ -17,7 +18,7 @@ export default async function PacotesPage() {
     prisma.packageTemplate.findMany({
       where: { businessId: business.id },
       include: { items: { orderBy: { order: "asc" } } },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ order: "asc" }, { createdAt: "desc" }, { id: "asc" }],
     }),
     prisma.service.findMany({
       where: { businessId: business.id },
@@ -30,7 +31,7 @@ export default async function PacotesPage() {
       <PageHeader
         title="Pacotes de serviços"
         variant="heading"
-        description="Combine serviços e quantidades. Adicione o pacote pelo perfil da cliente."
+        description="Crie serviços e pacotes pelo mesmo cadastro. Os pacotes aparecem no catálogo de agendamento."
         actions={
           <Button asChild variant="secondary">
             <Link href="/admin/servicos">Voltar aos serviços</Link>
@@ -42,6 +43,8 @@ export default async function PacotesPage() {
           id: t.id,
           title: t.title,
           active: t.active,
+          photoUrl: t.photoUrls[0] ?? null,
+          photoPosition: photoPosition(t.photoFocus, t.photoUrls[0]),
           priceCents: t.priceCents,
           items: t.items.map((i) => ({ serviceId: i.serviceId, quantity: i.quantity })),
         }))}

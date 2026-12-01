@@ -26,9 +26,19 @@ export async function listPublicServices(businessId: string) {
   })
 }
 
-export async function getPublicService(businessId: string, id: string) {
+export async function getPublicService(businessId: string, id: string, packageTemplateId?: string) {
   return prisma.service.findFirst({
-    where: { id, businessId, visible: true },
+    where: {
+      id,
+      businessId,
+      ...(packageTemplateId
+        ? {
+            packageItems: {
+              some: { template: { id: packageTemplateId, businessId, active: true } },
+            },
+          }
+        : { visible: true }),
+    },
     include: { category: true },
   })
 }

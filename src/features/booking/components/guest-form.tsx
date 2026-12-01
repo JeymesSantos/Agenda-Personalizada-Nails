@@ -34,6 +34,8 @@ function readSaved(): Saved | null {
  */
 export function GuestBookingForm({
   serviceId,
+  packageTemplateId,
+  packageSessionId,
   startsAtIso,
   loginHref,
   signupHref,
@@ -42,6 +44,8 @@ export function GuestBookingForm({
   footerText,
 }: {
   serviceId: string
+  packageTemplateId?: string
+  packageSessionId?: string
   startsAtIso: string
   loginHref: string
   signupHref: string
@@ -85,6 +89,8 @@ export function GuestBookingForm({
       noValidate
     >
       <input type="hidden" name="serviceId" value={serviceId} />
+      <input type="hidden" name="packageTemplateId" value={packageTemplateId ?? ""} />
+      <input type="hidden" name="packageSessionId" value={packageSessionId ?? ""} />
       <input type="hidden" name="startsAt" value={startsAtIso} />
 
       {member ? (

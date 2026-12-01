@@ -21,6 +21,7 @@ import { formatCentsExact, parseCents } from "@/lib/money"
 import { createCategoryAction, uploadServicePhotoAction } from "../actions"
 import { BUFFER_STEP, DURATION_STEP, type ServiceFormState } from "../schemas"
 import { ServiceCard } from "./service-card"
+import { savePackageFormAction } from "@/features/packages/actions"
 
 type Category = { id: string; name: string }
 
@@ -124,6 +125,8 @@ export function ServiceForm({
   typicalOpenMinutes,
   cancelHref = "/admin/servicos",
   onDelete,
+  packageServices,
+  packageTemplate,
 }: {
   action: (prev: ServiceFormState, formData: FormData) => Promise<ServiceFormState>
   initial?: Partial<ServiceFormValues>
@@ -131,8 +134,23 @@ export function ServiceForm({
   typicalOpenMinutes: number
   cancelHref?: string
   onDelete?: () => Promise<{ error?: string }>
+  packageServices?: { id: string; title: string }[]
+  packageTemplate?: { id: string; items: { serviceId: string; quantity: number }[] }
 }) {
-  const [state, formAction, pending] = useActionState(action, {})
+  const [kind, setKind] = useState(packageTemplate ? "package" : "service")
+  const isPackage = kind === "package"
+  const [packageQuantities, setPackageQuantities] = useState<Record<string, number>>(
+    Object.fromEntries(packageTemplate?.items.map((item) => [item.serviceId, item.quantity]) ?? []),
+  )
+  const packageDescription =
+    packageServices
+      ?.filter((service) => packageQuantities[service.id] > 0)
+      .map((service) => `${packageQuantities[service.id]} × ${service.title}`)
+      .join(" · ") ?? ""
+  const [state, formAction, pending] = useActionState(
+    isPackage ? savePackageFormAction.bind(null, packageTemplate?.id ?? null) : action,
+    {},
+  )
   const [values, setValues] = useState<ServiceFormValues>({ ...defaults, ...initial })
   const [priceText, setPriceText] = useState(
     initial?.priceCents ? formatCentsExact(initial.priceCents).replace("R$ ", "") : "",
@@ -196,9 +214,22 @@ export function ServiceForm({
       <div className="flex flex-col gap-6">
         {state.error ? <InfoBox tone="error">{state.error}</InfoBox> : null}
 
+        {packageServices && !packageTemplate ? (
+          <Section title="Tipo de serviço">
+            <ChipGroup>
+              <Chip active={!isPackage} onClick={() => setKind("service")}>
+                Serviço
+              </Chip>
+              <Chip active={isPackage} onClick={() => setKind("package")}>
+                Pacote
+              </Chip>
+            </ChipGroup>
+          </Section>
+        ) : null}
+
         <Section title="Informações">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="title">Título do serviço</Label>
+            <Label htmlFor="title">{isPackage ? "Nome do pacote" : "Título do serviço"}</Label>
             <Input
               id="title"
               name="title"
@@ -209,58 +240,107 @@ export function ServiceForm({
               required
             />
             <FieldError errors={fe.title} />
+            {isPackage && (
+              <p className="type-body text-secondary-txt">
+                Digite apenas o nome. O prefixo “Pacote:” e a tag são adicionados automaticamente.
+              </p>
+            )}
           </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="description">Descrição</Label>
-            <Textarea
-              id="description"
-              name="description"
-              value={values.description}
-              onChange={(e) => set("description", e.target.value)}
-              placeholder="O que inclui, durabilidade média, observações."
-              aria-invalid={fe.description ? true : undefined}
-            />
-            <FieldError errors={fe.description} />
-          </div>
-          <div className="flex flex-col gap-3">
-            <Label>Categoria</Label>
-            <ChipGroup className="flex-wrap">
-              {cats.map((c) => (
-                <Chip
-                  key={c.id}
-                  active={values.categoryId === c.id}
-                  onClick={() => set("categoryId", values.categoryId === c.id ? "" : c.id)}
-                >
-                  {c.name}
-                </Chip>
-              ))}
-            </ChipGroup>
-            <div className="flex gap-2">
-              <Input
-                value={newCategory}
-                onChange={(e) => setNewCategory(e.target.value)}
-                placeholder="Nova categoria"
-                className="h-12"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault()
-                    void addCategory()
-                  }
-                }}
+          {!isPackage && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="description">Descrição</Label>
+              <Textarea
+                id="description"
+                name="description"
+                value={values.description}
+                onChange={(e) => set("description", e.target.value)}
+                placeholder="O que inclui, durabilidade média, observações."
+                aria-invalid={fe.description ? true : undefined}
               />
-              <Button
-                type="button"
-                variant="soft"
-                size="sm"
-                onClick={addCategory}
-                disabled={!newCategory.trim()}
-              >
-                Adicionar
-              </Button>
+              <FieldError errors={fe.description} />
             </div>
-            <FieldError errors={fe.categoryId} />
-          </div>
+          )}
+          {isPackage && <input type="hidden" name="description" value={values.description} />}
+          {!isPackage && (
+            <div className="flex flex-col gap-3">
+              <Label>Categoria</Label>
+              <ChipGroup className="flex-wrap">
+                {cats.map((c) => (
+                  <Chip
+                    key={c.id}
+                    active={values.categoryId === c.id}
+                    onClick={() => set("categoryId", values.categoryId === c.id ? "" : c.id)}
+                  >
+                    {c.name}
+                  </Chip>
+                ))}
+              </ChipGroup>
+              <div className="flex gap-2">
+                <Input
+                  value={newCategory}
+                  onChange={(e) => setNewCategory(e.target.value)}
+                  placeholder="Nova categoria"
+                  className="h-12"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault()
+                      void addCategory()
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="soft"
+                  size="sm"
+                  onClick={addCategory}
+                  disabled={!newCategory.trim()}
+                >
+                  Adicionar
+                </Button>
+              </div>
+              <FieldError errors={fe.categoryId} />
+            </div>
+          )}
         </Section>
+
+        {isPackage ? (
+          <Section title="Serviços do pacote">
+            <p className="type-body text-secondary-txt">
+              Escolha os serviços e a quantidade de sessões de cada um. Cada sessão terá sua própria
+              data.
+            </p>
+            {!packageServices?.length && (
+              <InfoBox>Cadastre um serviço antes de criar um pacote.</InfoBox>
+            )}
+            {packageServices?.map((service) => (
+              <div key={service.id} className="flex min-w-0 items-center gap-3">
+                <input type="hidden" name="packageServiceId" value={service.id} />
+                <Label className="min-w-0 flex-1 break-words" htmlFor={`quantity-${service.id}`}>
+                  {service.title}
+                </Label>
+                <Input
+                  id={`quantity-${service.id}`}
+                  name={`quantity-${service.id}`}
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={packageQuantities[service.id] ?? 0}
+                  onChange={(event) =>
+                    setPackageQuantities((quantities) => ({
+                      ...quantities,
+                      [service.id]: Number(event.target.value),
+                    }))
+                  }
+                  className="w-20 shrink-0"
+                />
+              </div>
+            ))}
+            <p className="type-body text-secondary-txt">
+              Deixe 0 nos serviços que não fazem parte do pacote. Alterações preservam os pacotes já
+              contratados.
+            </p>
+          </Section>
+        ) : null}
 
         <Section title="Fotos">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -325,28 +405,32 @@ export function ServiceForm({
 
         <Section title="Tempo e valor">
           <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
-            <MinuteStepper
-              name="durationMin"
-              label="Duração do serviço"
-              hint="Tempo com a cliente"
-              value={values.durationMin}
-              onChange={(v) => set("durationMin", v)}
-              step={DURATION_STEP}
-              min={15}
-              max={480}
-              format={(v) => fmtDuration(v).replace("h", "h ") + (v >= 60 ? "min" : "")}
-            />
-            <MinuteStepper
-              name="bufferMin"
-              label="Tempo de reorganização"
-              hint="Limpeza e preparo após o atendimento"
-              value={values.bufferMin}
-              onChange={(v) => set("bufferMin", v)}
-              step={BUFFER_STEP}
-              min={0}
-              max={120}
-              format={(v) => `${v} min`}
-            />
+            {!isPackage && (
+              <MinuteStepper
+                name="durationMin"
+                label="Duração do serviço"
+                hint="Tempo com a cliente"
+                value={values.durationMin}
+                onChange={(v) => set("durationMin", v)}
+                step={DURATION_STEP}
+                min={15}
+                max={480}
+                format={(v) => fmtDuration(v).replace("h", "h ") + (v >= 60 ? "min" : "")}
+              />
+            )}
+            {!isPackage && (
+              <MinuteStepper
+                name="bufferMin"
+                label="Tempo de reorganização"
+                hint="Limpeza e preparo após o atendimento"
+                value={values.bufferMin}
+                onChange={(v) => set("bufferMin", v)}
+                step={BUFFER_STEP}
+                min={0}
+                max={120}
+                format={(v) => `${v} min`}
+              />
+            )}
             <div className="flex flex-col gap-2">
               <Label htmlFor="price">Valor</Label>
               <Input
@@ -370,40 +454,44 @@ export function ServiceForm({
           <FieldError errors={fe.durationMin} />
           <FieldError errors={fe.bufferMin} />
 
-          <label className="border-subtle flex items-center justify-between gap-4 border-t pt-5">
-            <span className="flex flex-col">
-              <span className="type-body-medium">Valor &ldquo;a partir de&rdquo;</span>
-              <span className="type-body text-secondary-txt">
-                Mostra &ldquo;R$ 15+&rdquo; quando o preço varia
+          {!isPackage && (
+            <label className="border-subtle flex items-center justify-between gap-4 border-t pt-5">
+              <span className="flex flex-col">
+                <span className="type-body-medium">Valor &ldquo;a partir de&rdquo;</span>
+                <span className="type-body text-secondary-txt">
+                  Mostra &ldquo;R$ 15+&rdquo; quando o preço varia
+                </span>
               </span>
-            </span>
-            <Switch
-              name="priceFrom"
-              checked={values.priceFrom}
-              onCheckedChange={(c) => set("priceFrom", c)}
-            />
-          </label>
-          <label className="flex items-center justify-between gap-4">
-            <span className="flex flex-col">
-              <span className="type-body-medium">Visível para clientes</span>
-              <span className="type-body text-secondary-txt">
-                Desative para ocultar sem excluir
+              <Switch
+                name="priceFrom"
+                checked={values.priceFrom}
+                onCheckedChange={(c) => set("priceFrom", c)}
+              />
+            </label>
+          )}
+          {!isPackage && (
+            <label className="flex items-center justify-between gap-4">
+              <span className="flex flex-col">
+                <span className="type-body-medium">Visível para clientes</span>
+                <span className="type-body text-secondary-txt">
+                  Desative para ocultar sem excluir
+                </span>
               </span>
-            </span>
-            <Switch
-              name="visible"
-              checked={values.visible}
-              onCheckedChange={(c) => set("visible", c)}
-            />
-          </label>
+              <Switch
+                name="visible"
+                checked={values.visible}
+                onCheckedChange={(c) => set("visible", c)}
+              />
+            </label>
+          )}
         </Section>
 
         <div className="flex flex-wrap items-center justify-between gap-3 xl:hidden">
           <Button asChild variant="secondary">
             <Link href={cancelHref}>Cancelar</Link>
           </Button>
-          <Button type="submit" disabled={pending}>
-            {pending ? "Salvando…" : "Salvar serviço"}
+          <Button type="submit" disabled={pending || uploading}>
+            {pending ? "Salvando…" : isPackage ? "Salvar pacote" : "Salvar serviço"}
           </Button>
         </div>
       </div>
@@ -412,33 +500,43 @@ export function ServiceForm({
         <p className="type-caption text-secondary-txt">Pré-visualização no app da cliente</p>
         <ServiceCard
           service={{
-            title: values.title || "Nome do serviço",
-            description: values.description,
+            title: isPackage
+              ? `Pacote: ${values.title || "Nome do pacote"}`
+              : values.title || "Nome do serviço",
+            description: isPackage ? packageDescription : values.description,
             durationMin: values.durationMin,
             priceCents: values.priceCents,
             priceFrom: values.priceFrom,
             photoUrl: values.photoUrls[0] ?? null,
             photoPosition: photoPosition(values.photoFocus, values.photoUrls[0]),
+            durationLabel: isPackage ? "Pacote · Datas independentes" : undefined,
           }}
         />
-        <InfoBox tone="magenta">
-          <p className="type-body-medium text-foreground mb-2">Impacto na agenda</p>
-          <div className="bg-elevated mb-3 h-1.5 w-full overflow-hidden rounded-full">
-            <div
-              className="bg-gradient-primary h-full rounded-full"
-              style={{ width: `${impactPct}%` }}
-            />
-          </div>
-          Cada atendimento bloqueia {fmtDuration(total)} na agenda (
-          {fmtDuration(values.durationMin)} de serviço
-          {values.bufferMin > 0 ? ` + ${values.bufferMin} min de reorganização` : ""}).
-          {perDay > 0
-            ? ` No seu horário atual cabem até ${perDay} atendimento${perDay > 1 ? "s" : ""} por dia.`
-            : ""}
-        </InfoBox>
+        {isPackage ? (
+          <InfoBox tone="magenta">
+            O valor total é dividido entre as sessões. Cada atendimento ocupa o tempo e a
+            reorganização do serviço escolhido.
+          </InfoBox>
+        ) : (
+          <InfoBox tone="magenta">
+            <p className="type-body-medium text-foreground mb-2">Impacto na agenda</p>
+            <div className="bg-elevated mb-3 h-1.5 w-full overflow-hidden rounded-full">
+              <div
+                className="bg-gradient-primary h-full rounded-full"
+                style={{ width: `${impactPct}%` }}
+              />
+            </div>
+            Cada atendimento bloqueia {fmtDuration(total)} na agenda (
+            {fmtDuration(values.durationMin)} de serviço
+            {values.bufferMin > 0 ? ` + ${values.bufferMin} min de reorganização` : ""}).
+            {perDay > 0
+              ? ` No seu horário atual cabem até ${perDay} atendimento${perDay > 1 ? "s" : ""} por dia.`
+              : ""}
+          </InfoBox>
+        )}
         <div className="hidden flex-col gap-3 xl:flex">
-          <Button type="submit" disabled={pending} size="lg">
-            {pending ? "Salvando…" : "Salvar serviço"}
+          <Button type="submit" disabled={pending || uploading} size="lg">
+            {pending ? "Salvando…" : isPackage ? "Salvar pacote" : "Salvar serviço"}
           </Button>
           <Button asChild variant="secondary">
             <Link href={cancelHref}>Cancelar</Link>

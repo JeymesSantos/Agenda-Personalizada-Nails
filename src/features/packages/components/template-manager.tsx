@@ -1,22 +1,25 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import Link from "next/link"
+import Image from "next/image"
+import { useTransition } from "react"
+import { ChevronDownIcon, ChevronUpIcon, PencilIcon, SparklesIcon } from "lucide-react"
 import { toast } from "sonner"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { formatCentsExact, parseCents } from "@/lib/money"
-import { savePackageTemplateAction, togglePackageTemplateAction } from "../actions"
+import { Switch } from "@/components/ui/switch"
+import { formatCentsExact } from "@/lib/money"
+import { movePackageTemplateAction, togglePackageTemplateAction } from "../actions"
 
 type Template = {
   id: string
   title: string
   priceCents: number
   active: boolean
+  photoUrl: string | null
+  photoPosition: string
   items: { serviceId: string; quantity: number }[]
 }
-
 export function TemplateManager({
   templates,
   services,
@@ -24,149 +27,112 @@ export function TemplateManager({
   templates: Template[]
   services: { id: string; title: string }[]
 }) {
-  const [editing, setEditing] = useState<Template | null>(null)
-  const [version, setVersion] = useState(0)
   const [pending, startTransition] = useTransition()
   return (
-    <div className="grid min-w-0 gap-6 lg:grid-cols-2">
-      <Card>
-        <CardHeader>
-          <CardTitle role="heading" aria-level={2}>
-            {editing ? "Editar pacote" : "Novo pacote"}
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <form
-            key={`${editing?.id ?? "new"}-${version}`}
-            action={(fd) =>
-              startTransition(async () => {
-                const priceCents = parseCents(String(fd.get("price")))
-                if (priceCents === null) {
-                  toast.error("Informe um valor válido.")
-                  return
-                }
-                const result = await savePackageTemplateAction(editing?.id ?? null, {
-                  title: fd.get("title"),
-                  priceCents,
-                  items: services
-                    .map((s) => ({ serviceId: s.id, quantity: Number(fd.get(`quantity-${s.id}`)) }))
-                    .filter((i) => i.quantity !== 0),
-                })
-                if (result.error) toast.error(result.error)
-                else {
-                  toast.success(result.success)
-                  setEditing(null)
-                  setVersion((n) => n + 1)
-                }
-              })
-            }
+    <section aria-label="Pacotes cadastrados" className="min-w-0">
+      {!templates.length && (
+        <p className="type-body text-secondary-txt">Nenhum pacote cadastrado.</p>
+      )}
+      <ul className="flex min-w-0 flex-col gap-3">
+        {templates.map((t, index) => (
+          <li
+            key={t.id}
+            className="bg-surface border-subtle grid min-w-0 grid-cols-[64px_minmax(0,1fr)] items-center gap-4 rounded-md border p-4 data-[hidden=true]:opacity-70 sm:flex"
+            data-hidden={!t.active}
           >
-            <fieldset disabled={pending} className="flex min-w-0 flex-col gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="package-title">Nome do pacote</Label>
-                <Input
-                  id="package-title"
-                  name="title"
-                  required
-                  minLength={2}
-                  maxLength={100}
-                  defaultValue={editing?.title}
-                  placeholder="4 esmaltações"
+            <div className="bg-surface-2 relative size-16 shrink-0 overflow-hidden rounded-sm">
+              {t.photoUrl ? (
+                <Image
+                  src={t.photoUrl}
+                  alt=""
+                  fill
+                  sizes="64px"
+                  className="object-cover"
+                  style={{ objectPosition: t.photoPosition }}
                 />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="package-price">Valor total (R$)</Label>
-                <Input
-                  id="package-price"
-                  name="price"
-                  inputMode="decimal"
-                  required
-                  defaultValue={
-                    editing ? formatCentsExact(editing.priceCents).replace("R$ ", "") : ""
-                  }
+              ) : (
+                <SparklesIcon
+                  className="absolute inset-0 m-auto size-6 text-pink-300/70"
+                  aria-hidden
                 />
-              </div>
-              <p className="type-body text-secondary-txt">
-                Informe a quantidade de cada serviço. Deixe 0 nos serviços que não fazem parte do
-                pacote.
-              </p>
-              {services.map((s) => (
-                <div key={s.id} className="flex min-w-0 items-center gap-3">
-                  <Label className="min-w-0 flex-1 break-words" htmlFor={`quantity-${s.id}`}>
-                    {s.title}
-                  </Label>
-                  <Input
-                    className="w-20 shrink-0"
-                    id={`quantity-${s.id}`}
-                    name={`quantity-${s.id}`}
-                    type="number"
-                    min={0}
-                    max={50}
-                    defaultValue={editing?.items.find((i) => i.serviceId === s.id)?.quantity ?? 0}
-                  />
-                </div>
-              ))}
-              <p className="type-body text-secondary-txt">
-                O valor é dividido entre as sessões e contabilizado conforme cada atendimento é
-                concluído. Alterações não mudam os pacotes já contratados.
-              </p>
-              <Button type="submit" disabled={!services.length}>
-                {pending ? "Salvando…" : "Salvar pacote"}
-              </Button>
-              {editing && (
-                <Button type="button" variant="secondary" onClick={() => setEditing(null)}>
-                  Cancelar edição
-                </Button>
               )}
-            </fieldset>
-          </form>
-        </CardContent>
-      </Card>
-      <section aria-label="Pacotes cadastrados" className="flex min-w-0 flex-col gap-4">
-        {!templates.length && (
-          <p className="type-body text-secondary-txt">Nenhum pacote cadastrado.</p>
-        )}
-        {templates.map((t) => (
-          <Card key={t.id}>
-            <CardHeader>
-              <CardTitle role="heading" aria-level={2} className="break-words">
-                {t.title}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              <p className="type-body">
-                {t.items.reduce((n, i) => n + i.quantity, 0)} sessões ·{" "}
-                {formatCentsExact(t.priceCents)} · {t.active ? "Ativo" : "Arquivado"}
-              </p>
-              <ul className="type-body text-secondary-txt">
-                {t.items.map((i) => (
-                  <li key={i.serviceId}>
-                    {i.quantity} × {services.find((s) => s.id === i.serviceId)?.title}
-                  </li>
-                ))}
-              </ul>
-              <div className="flex flex-wrap gap-2">
-                <Button variant="secondary" disabled={pending} onClick={() => setEditing(t)}>
-                  Editar
-                </Button>
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="type-h3 min-w-0 break-words">
+                  <Link href={`/admin/servicos/pacotes/${t.id}`} className="hover:underline">
+                    Pacote: {t.title}
+                  </Link>
+                </h2>
+                <Badge variant="magenta">Pacote</Badge>
+                {!t.active && <Badge variant="warning">Oculto</Badge>}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                <ul className="type-body text-secondary-txt min-w-0">
+                  {t.items.map((item) => (
+                    <li key={item.serviceId} className="break-words">
+                      {item.quantity} ×{" "}
+                      {services.find((service) => service.id === item.serviceId)?.title}
+                    </li>
+                  ))}
+                </ul>
+                <p className="type-body-l font-semibold text-pink-300">
+                  {formatCentsExact(t.priceCents)}
+                </p>
+              </div>
+            </div>
+            <div className="col-span-2 flex items-center justify-end gap-1 sm:shrink-0">
+              <Switch
+                aria-label={`Pacote ${t.title} visível para clientes`}
+                checked={t.active}
+                disabled={pending}
+                onCheckedChange={(active) =>
+                  startTransition(async () => {
+                    const result = await togglePackageTemplateAction(t.id, active)
+                    if (result.error) toast.error(result.error)
+                    else toast.success(result.success)
+                  })
+                }
+              />
+              <div className="flex flex-col">
                 <Button
                   variant="ghost"
-                  disabled={pending}
+                  size="icon-xs"
+                  aria-label={`Mover pacote ${t.title} para cima`}
+                  disabled={index === 0 || pending}
                   onClick={() =>
                     startTransition(async () => {
-                      const r = await togglePackageTemplateAction(t.id, !t.active)
-                      if (r.error) toast.error(r.error)
-                      else toast.success(r.success)
+                      const result = await movePackageTemplateAction(t.id, "up")
+                      if (result.error) toast.error(result.error)
                     })
                   }
                 >
-                  {t.active ? "Arquivar" : "Ativar"}
+                  <ChevronUpIcon />
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={`Mover pacote ${t.title} para baixo`}
+                  disabled={index === templates.length - 1 || pending}
+                  onClick={() =>
+                    startTransition(async () => {
+                      const result = await movePackageTemplateAction(t.id, "down")
+                      if (result.error) toast.error(result.error)
+                    })
+                  }
+                >
+                  <ChevronDownIcon />
                 </Button>
               </div>
-            </CardContent>
-          </Card>
+              <Button asChild variant="soft" size="icon-sm" aria-label={`Editar pacote ${t.title}`}>
+                <Link href={`/admin/servicos/pacotes/${t.id}`}>
+                  <PencilIcon />
+                </Link>
+              </Button>
+            </div>
+          </li>
         ))}
-      </section>
-    </div>
+      </ul>
+    </section>
   )
 }

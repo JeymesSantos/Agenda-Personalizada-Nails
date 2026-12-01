@@ -13,6 +13,8 @@ import {
 import { Button } from "@/components/ui/button"
 import { RotatingPhotoTile } from "@/features/public/components/rotating-photo-tile"
 import { ServiceCard } from "@/features/services/components/service-card"
+import { PackageCard } from "@/features/packages/components/package-card"
+import { listPublicPackages } from "@/features/packages/queries"
 import {
   getNextFreeSlots,
   getPublicBusinessOrThrow,
@@ -74,10 +76,11 @@ function LinkCard({
 /* Bio / Início — M1 (mobile) e D1 (desktop). */
 export default async function HomePage() {
   const b = await getPublicBusinessOrThrow()
-  const [services, photos, nextSlots] = await Promise.all([
+  const [services, photos, nextSlots, packages] = await Promise.all([
     listPublicServices(b.id),
     listFeaturedPhotos(b.id, 4, 12),
     getNextFreeSlots(b.id, b.timezone, 3),
+    listPublicPackages(b.id),
   ])
   /* só o que o componente cliente precisa */
   const featured = photos.map((p) => ({ id: p.id, url: p.url, caption: p.caption }))
@@ -287,6 +290,26 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+      {packages.length > 0 && (
+        <section aria-label="Pacotes de serviços" className="px-5 pb-10 lg:px-10 lg:pb-20 xl:px-20">
+          <div className="mx-auto flex max-w-[1280px] flex-col gap-5">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <p className="display-label text-pink-300">Mais sessões para você</p>
+                <h2 className="type-h1 mt-2">Pacotes de serviços</h2>
+              </div>
+              <Link href="/servicos" className="type-body-medium text-pink-300 hover:underline">
+                Ver serviços e pacotes →
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+              {packages.slice(0, 4).map((item) => (
+                <PackageCard key={item.id} package={item} />
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
     </main>
   )
 }

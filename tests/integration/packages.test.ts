@@ -20,6 +20,7 @@ import { prisma } from "../../src/lib/prisma"
 import { bookAppointment, slotsForDay } from "../../src/features/booking/core"
 import { changeAppointmentStatus } from "../../src/features/agenda/status"
 import { assignPackage, listClientPackages } from "../../src/features/packages/core"
+import { getPublicService } from "../../src/features/public/queries"
 import {
   bookPackageSessionAction,
   packageSlotsAction,
@@ -122,6 +123,11 @@ describe.skipIf(!process.env.DATABASE_URL)("pacotes: persistência, consumo e ac
     const values = await prisma.packageSession.findMany({ where: { packageId } })
     expect(values.reduce((n, s) => n + s.priceCents, 0)).toBe(10001)
     expect(values.every((s) => s.durationMin === 30 && s.bufferMin === 15)).toBe(true)
+    expect(await getPublicService(businessId, serviceId)).toBeNull()
+    expect(await getPublicService(businessId, serviceId, templateId)).toMatchObject({
+      id: serviceId,
+    })
+    expect(await getPublicService(businessId, serviceId, "outro-pacote")).toBeNull()
   })
   it("bloqueia acesso de outra cliente e acesso sem sessão", async () => {
     for (const user of [null, { id: otherId, role: "CLIENT" as const }]) {
@@ -214,6 +220,32 @@ describe.skipIf(!process.env.DATABASE_URL)("pacotes: persistência, consumo e ac
     const p = (await listClientPackages(businessId, clientId))[0]
     expect(p.sessions[0].appointments).toHaveLength(2)
     expect(p.sessions[0].appointments.some((x) => x.status === "CANCELLED")).toBe(true)
+  })
+  it("contrata e agenda pelo fluxo comum e reverte a contratação se o horário estiver ocupado", async () => {
+    const startsAt = addDays(start, 20)
+    const input = {
+      businessId,
+      clientId,
+      serviceId,
+      packageTemplateId: templateId,
+      startsAt,
+      origin: "CLIENT" as const,
+      status: "CONFIRMED" as const,
+    }
+    const before = await prisma.clientPackage.count({ where: { businessId } })
+    const appointment = await bookAppointment(input)
+    expect(appointment.packageSessionId).toBeTruthy()
+    const purchasedSession = await prisma.packageSession.findUniqueOrThrow({
+      where: { id: appointment.packageSessionId! },
+      include: { package: { include: { sessions: true } } },
+    })
+    expect(purchasedSession.package.sessions).toHaveLength(2)
+    expect(purchasedSession.package.priceCents).toBe(20000)
+    expect(purchasedSession.durationMin).toBe(90)
+    await expect(bookAppointment(input)).rejects.toThrow("ocupado")
+    expect(await prisma.clientPackage.count({ where: { businessId } })).toBe(before + 1)
+    await prisma.appointment.delete({ where: { id: appointment.id } })
+    await prisma.clientPackage.delete({ where: { id: purchasedSession.packageId } })
   })
   it("falta libera a sessão e conclusão consome uma única sessão", async () => {
     const a = await prisma.appointment.findFirstOrThrow({

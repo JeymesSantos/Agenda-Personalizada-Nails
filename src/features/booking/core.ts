@@ -4,6 +4,7 @@ import { addDays, addMinutes } from "date-fns"
 
 import { scheduleReminders } from "@/features/reminders/core"
 import { appointmentNotice } from "@/features/agenda/notice-text"
+import { sessionPrices } from "@/features/packages/rules"
 import { Prisma } from "@/generated/prisma/client"
 import type { AppointmentOrigin, AppointmentStatus } from "@/generated/prisma/enums"
 import { prisma } from "@/lib/prisma"
@@ -130,7 +131,11 @@ export async function monthAvailability(
   serviceId: string,
   year: number,
   monthIndex: number,
-  options: { ignoreAppointmentId?: string; now?: Date } = {},
+  options: {
+    ignoreAppointmentId?: string
+    now?: Date
+    serviceTiming?: { durationMin: number; bufferMin: number }
+  } = {},
 ): Promise<Record<string, DayAvailability>> {
   const business = await prisma.business.findUniqueOrThrow({
     where: { id: businessId },
@@ -138,7 +143,9 @@ export async function monthAvailability(
   })
   const service = await prisma.service.findFirst({ where: { id: serviceId, businessId } })
   if (!service) throw new BookingError("Serviço não encontrado.", "NOT_FOUND")
-  const timing = await appointmentTiming(businessId, serviceId, options.ignoreAppointmentId)
+  const timing =
+    options.serviceTiming ??
+    (await appointmentTiming(businessId, serviceId, options.ignoreAppointmentId))
   const start = new TZDate(year, monthIndex, 1, 0, 0, 0, business.timezone)
   const end = new TZDate(year, monthIndex + 1, 1, 0, 0, 0, business.timezone)
   const { workingHours, exceptions, appointments } = await loadSchedule(
@@ -159,6 +166,7 @@ export async function monthAvailability(
 }
 
 export type BookInput = {
+  packageTemplateId?: string
   packageSessionId?: string
   businessId: string
   clientId: string
@@ -184,7 +192,7 @@ export async function bookAppointment(input: BookInput) {
 
 async function reserve(input: BookInput) {
   if (
-    input.packageSessionId &&
+    (input.packageSessionId || input.packageTemplateId) &&
     (!Number.isFinite(input.startsAt.getTime()) || input.startsAt <= new Date())
   )
     throw new BookingError("Escolha um horário futuro válido.", "INVALID")
@@ -211,7 +219,48 @@ async function reserve(input: BookInput) {
             : null
           if (input.rescheduleId && !previous)
             throw new BookingError("Agendamento não encontrado.", "NOT_FOUND")
-          const sessionId = previous?.packageSessionId ?? input.packageSessionId
+          let purchasedSessionId: string | undefined
+          if (input.packageTemplateId) {
+            if (input.packageSessionId || input.rescheduleId)
+              throw new BookingError("Escolha apenas um pacote para agendar.", "INVALID")
+            const client = await tx.user.findFirst({
+              where: { id: input.clientId, role: "CLIENT" },
+              select: { id: true },
+            })
+            if (!client) throw new BookingError("Cliente não encontrada.", "NOT_FOUND")
+            const template = await tx.packageTemplate.findFirst({
+              where: { id: input.packageTemplateId, businessId: input.businessId, active: true },
+              include: { items: { orderBy: { order: "asc" }, include: { service: true } } },
+            })
+            if (!template || !template.items.some((item) => item.serviceId === input.serviceId))
+              throw new BookingError("Pacote indisponível para este serviço.", "INVALID")
+            const services = template.items.flatMap((item) =>
+              Array.from({ length: item.quantity }, () => item.service),
+            )
+            const prices = sessionPrices(template.priceCents, services.length)
+            const purchased = await tx.clientPackage.create({
+              data: {
+                businessId: input.businessId,
+                clientId: input.clientId,
+                title: template.title,
+                priceCents: template.priceCents,
+                sessions: {
+                  create: services.map((s, i) => ({
+                    serviceId: s.id,
+                    serviceTitle: s.title,
+                    durationMin: s.durationMin,
+                    bufferMin: s.bufferMin,
+                    priceCents: prices[i],
+                    position: i + 1,
+                  })),
+                },
+              },
+              include: { sessions: { orderBy: { position: "asc" } } },
+            })
+            purchasedSessionId = purchased.sessions.find((s) => s.serviceId === input.serviceId)!.id
+          }
+          const sessionId =
+            previous?.packageSessionId ?? input.packageSessionId ?? purchasedSessionId
           const session = sessionId
             ? await tx.packageSession.findFirst({
                 where: {

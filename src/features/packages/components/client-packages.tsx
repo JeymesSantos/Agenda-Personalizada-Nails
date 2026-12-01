@@ -23,6 +23,7 @@ import { assignPackageAction, bookPackageSessionAction, packageSlotsAction } fro
 
 type Session = {
   id: string
+  serviceId: string
   position: number
   serviceTitle: string
   appointments: {
@@ -94,7 +95,7 @@ export function ClientPackages({
           s.appointments.some((a) => a.status === "DONE"),
         ).length
         return (
-          <Card key={p.id}>
+          <Card key={p.id} id={`pacote-${p.id}`} className="scroll-mt-24">
             <CardHeader>
               <CardTitle role="heading" aria-level={3} className="break-words">
                 {p.title}
@@ -143,19 +144,27 @@ export function ClientPackages({
                               ? "Disponível para agendar novamente"
                               : "Ainda sem data"}
                           </p>
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={pending}
-                            onClick={() => {
-                              setSelected(s)
-                              setDay("")
-                              setSlots(null)
-                              setSlot("")
-                            }}
-                          >
-                            Agendar sessão {s.position}/{p.sessions.length}
-                          </Button>
+                          {!adminClientId ? (
+                            <Button asChild size="sm" variant="secondary">
+                              <Link href={`/agendar/${s.serviceId}/horario?sessao=${s.id}`}>
+                                Agendar sessão {s.position}/{p.sessions.length}
+                              </Link>
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              disabled={pending}
+                              onClick={() => {
+                                setSelected(s)
+                                setDay("")
+                                setSlots(null)
+                                setSlot("")
+                              }}
+                            >
+                              Agendar sessão {s.position}/{p.sessions.length}
+                            </Button>
+                          )}
                         </>
                       )}
                       {s.appointments
