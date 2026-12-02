@@ -21,7 +21,7 @@ import { StatusBadge } from "@/components/ui/status-badge"
 import { fmt } from "@/lib/dates"
 import { formatCentsExact } from "@/lib/money"
 import { occupyingSession } from "../rules"
-import { assignPackageAction, bookPackageSessionAction, packageSlotsAction } from "../actions"
+import { bookPackageSessionAction, packageSlotsAction } from "../actions"
 
 type Session = {
   id: string
@@ -40,12 +40,10 @@ export function ClientPackages({
   packages,
   timezone,
   adminClientId,
-  templates = [],
 }: {
   packages: Package[]
   timezone: string
   adminClientId?: string
-  templates?: { id: string; title: string; priceCents: number }[]
 }) {
   const [pending, startTransition] = useTransition()
   const [selected, setSelected] = useState<Session | null>(null)
@@ -55,40 +53,6 @@ export function ClientPackages({
   return (
     <section aria-label="Pacotes da cliente" className="flex min-w-0 flex-col gap-4">
       <h2 className="type-h3">{adminClientId ? "Pacotes da cliente" : "Meus pacotes"}</h2>
-      {adminClientId && (
-        <form
-          action={(fd) =>
-            startTransition(async () => {
-              const r = await assignPackageAction(adminClientId, String(fd.get("template")))
-              if (r.error) toast.error(r.error)
-              else toast.success(r.success)
-            })
-          }
-          className="flex min-w-0 flex-col gap-3"
-        >
-          <Label htmlFor="client-package">Adicionar pacote</Label>
-          <select
-            id="client-package"
-            name="template"
-            required
-            disabled={pending || !templates.length}
-            className="bg-surface-2 border-strong type-body h-11 w-full min-w-0 rounded-sm border px-3"
-          >
-            <option value="">Escolha um pacote</option>
-            {templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.title} · {formatCentsExact(t.priceCents)}
-              </option>
-            ))}
-          </select>
-          <Button type="submit" disabled={pending || !templates.length}>
-            Adicionar à cliente
-          </Button>
-          <Link className="type-body text-pink-300 hover:underline" href="/admin/servicos/pacotes">
-            Gerenciar modelos de pacotes
-          </Link>
-        </form>
-      )}
       {!packages.length && (
         <p className="type-body text-secondary-txt">Nenhum pacote contratado.</p>
       )}
