@@ -1,9 +1,11 @@
 "use client"
 
 import Link from "next/link"
+import { CalendarDays } from "lucide-react"
 import { useState, useTransition } from "react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
@@ -94,91 +96,227 @@ export function ClientPackages({
         const done = p.sessions.filter((s) =>
           s.appointments.some((a) => a.status === "DONE"),
         ).length
+        const scheduled = p.sessions.filter((s) =>
+          s.appointments.some((a) => a.status === "PENDING" || a.status === "CONFIRMED"),
+        ).length
+        const remaining = p.sessions.length - done - scheduled
+        const services = Array.from(new Set(p.sessions.map((s) => s.serviceId))).map((id) =>
+          p.sessions.filter((s) => s.serviceId === id),
+        )
         return (
           <Card key={p.id} id={`pacote-${p.id}`} className="scroll-mt-24">
-            <CardHeader>
-              <CardTitle role="heading" aria-level={3} className="break-words">
-                {p.title}
-              </CardTitle>
-              <p className="type-body text-pink-300">
-                {done}/{p.sessions.length} concluídas · {formatCentsExact(p.priceCents)}
-              </p>
+            <CardHeader className="gap-3">
+              <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <CardTitle role="heading" aria-level={3} className="min-w-0 break-words">
+                  {p.title}
+                </CardTitle>
+                <p className="type-h3 text-pink-300">{formatCentsExact(p.priceCents)}</p>
+              </div>
+              <div className="type-body text-secondary-txt flex flex-wrap items-center gap-2">
+                <Badge variant={done === p.sessions.length ? "info" : "warning"}>
+                  {done === p.sessions.length ? "Concluído" : "Em andamento"}
+                </Badge>
+                <span>
+                  {p.sessions.length} {p.sessions.length === 1 ? "sessão" : "sessões"} ·{" "}
+                  {services.length} {services.length === 1 ? "serviço" : "serviços"}
+                </span>
+              </div>
             </CardHeader>
-            <CardContent>
-              <ol className="flex flex-col gap-3">
+            <CardContent className="flex min-w-0 flex-col gap-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="type-body text-secondary-txt">
+                  <strong className="text-foreground text-3xl font-semibold">{done}</strong>
+                  <span className="ml-1">/{p.sessions.length} concluídas</span>
+                </p>
+                <p className="type-body text-secondary-txt">
+                  {scheduled} {scheduled === 1 ? "agendada" : "agendadas"} · {remaining} a agendar
+                </p>
+              </div>
+              <div className="flex gap-1" aria-hidden="true">
                 {p.sessions.map((s) => {
                   const a = s.appointments.find((a) => occupyingSession(a.status))
-                  const href = a
-                    ? adminClientId
-                      ? `/admin/agenda?agendamento=${a.id}&visao=dia&data=${fmt(a.startsAt, "yyyy-MM-dd", timezone)}`
-                      : `/meus-horarios/${a.id}/remarcar`
-                    : ""
                   return (
-                    <li
+                    <span
                       key={s.id}
-                      className="bg-surface-2 flex min-w-0 flex-col gap-2 rounded-sm p-3"
-                    >
-                      <p className="type-body-medium break-words">
-                        Sessão {s.position}/{p.sessions.length} · {s.serviceTitle}
-                      </p>
-                      {a ? (
-                        <>
-                          <p className="type-body">
-                            {fmt(a.startsAt, "dd/MM/yyyy 'às' HH:mm", timezone)}
-                          </p>
-                          <StatusBadge status={a.status} />
-                          {(adminClientId ||
-                            a.status === "PENDING" ||
-                            a.status === "CONFIRMED") && (
-                            <Button asChild variant="secondary" size="sm">
-                              <Link href={href}>
-                                {adminClientId ? "Ver agendamento" : "Remarcar sessão"}
-                              </Link>
-                            </Button>
-                          )}
-                        </>
-                      ) : (
-                        <>
-                          <p className="type-body text-secondary-txt">
-                            {s.appointments.length
-                              ? "Disponível para agendar novamente"
-                              : "Ainda sem data"}
-                          </p>
-                          {!adminClientId ? (
-                            <Button asChild size="sm" variant="secondary">
-                              <Link href={`/agendar/${s.serviceId}/horario?sessao=${s.id}`}>
-                                Agendar sessão {s.position}/{p.sessions.length}
-                              </Link>
-                            </Button>
-                          ) : (
-                            <Button
-                              size="sm"
-                              variant="secondary"
-                              disabled={pending}
-                              onClick={() => {
-                                setSelected(s)
-                                setDay("")
-                                setSlots(null)
-                                setSlot("")
-                              }}
-                            >
-                              Agendar sessão {s.position}/{p.sessions.length}
-                            </Button>
-                          )}
-                        </>
-                      )}
-                      {s.appointments
-                        .filter((old) => !occupyingSession(old.status))
-                        .map((old) => (
-                          <p key={old.id} className="type-body text-secondary-txt">
-                            {old.status === "CANCELLED" ? "Cancelada" : "Falta"} ·{" "}
-                            {fmt(old.startsAt, "dd/MM/yyyy HH:mm", timezone)}
-                          </p>
-                        ))}
-                    </li>
+                      className={`h-2 min-w-0 flex-1 rounded-full ${a?.status === "DONE" ? "bg-info" : a ? "bg-success" : "bg-elevated"}`}
+                    />
                   )
                 })}
-              </ol>
+              </div>
+              <div className="type-body text-secondary-txt flex flex-wrap gap-x-4 gap-y-1">
+                <span className="flex items-center gap-1.5">
+                  <span className="bg-info size-2 rounded-full" />
+                  Concluída
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="bg-success size-2 rounded-full" />
+                  Agendada
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="bg-elevated border-strong size-2 rounded-full border" />A agendar
+                </span>
+              </div>
+              <div className="grid min-w-0 gap-3">
+                {services.map((sessions) => {
+                  const serviceDone = sessions.filter((s) =>
+                    s.appointments.some((a) => a.status === "DONE"),
+                  ).length
+                  const next = sessions.find(
+                    (s) => !s.appointments.some((a) => occupyingSession(a.status)),
+                  )
+                  const booked = sessions.filter((s) =>
+                    s.appointments.some((a) => occupyingSession(a.status)),
+                  )
+                  return (
+                    <section
+                      key={sessions[0].serviceId}
+                      aria-label={sessions[0].serviceTitle}
+                      className="bg-surface-2 flex min-w-0 flex-col gap-3 rounded-lg p-4"
+                    >
+                      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                        <h4 className="type-h3 min-w-0 break-words">{sessions[0].serviceTitle}</h4>
+                        <p className="type-body text-secondary-txt">
+                          {serviceDone} de {sessions.length} concluídas
+                        </p>
+                      </div>
+                      <div className="flex gap-1" aria-hidden="true">
+                        {sessions.map((s) => {
+                          const a = s.appointments.find((a) => occupyingSession(a.status))
+                          return (
+                            <span
+                              key={s.id}
+                              className={`h-1.5 min-w-0 flex-1 rounded-full ${a?.status === "DONE" ? "bg-info" : a ? "bg-success" : "bg-elevated"}`}
+                            />
+                          )
+                        })}
+                      </div>
+                      {!booked.length && (
+                        <p className="type-body text-secondary-txt">Nenhuma sessão agendada</p>
+                      )}
+                      <ol className="flex min-w-0 flex-col gap-2">
+                        {booked.map((s) => {
+                          const a = s.appointments.find((a) => occupyingSession(a.status))
+                          const href = a
+                            ? adminClientId
+                              ? `/admin/agenda?agendamento=${a.id}&visao=dia&data=${fmt(a.startsAt, "yyyy-MM-dd", timezone)}`
+                              : `/meus-horarios/${a.id}/remarcar`
+                            : ""
+                          return (
+                            <li
+                              key={s.id}
+                              className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"
+                            >
+                              {a ? (
+                                <>
+                                  <p className="type-body text-secondary-txt flex items-center gap-2">
+                                    <CalendarDays aria-hidden="true" className="size-4 shrink-0" />
+                                    <span className="sr-only">
+                                      Sessão {s.position}/{p.sessions.length}:{" "}
+                                    </span>
+                                    {fmt(a.startsAt, "dd/MM/yyyy 'às' HH:mm", timezone)}
+                                  </p>
+                                  <StatusBadge status={a.status} />
+                                  {(adminClientId ||
+                                    a.status === "PENDING" ||
+                                    a.status === "CONFIRMED") && (
+                                    <Button asChild variant="link" size="sm" className="ml-auto">
+                                      <Link href={href}>
+                                        {adminClientId ? "Ver agendamento" : "Remarcar sessão"}
+                                      </Link>
+                                    </Button>
+                                  )}
+                                </>
+                              ) : null}
+                            </li>
+                          )
+                        })}
+                      </ol>
+                      {next && (
+                        <Button
+                          asChild={!adminClientId}
+                          variant={booked.length ? "secondary" : "primary"}
+                          className="h-auto min-h-12 w-full px-3 py-3 whitespace-normal"
+                          disabled={pending}
+                          onClick={
+                            adminClientId
+                              ? () => {
+                                  setSelected(next)
+                                  setDay("")
+                                  setSlots(null)
+                                  setSlot("")
+                                }
+                              : undefined
+                          }
+                        >
+                          {adminClientId ? (
+                            `Agendar sessão ${sessions.indexOf(next) + 1} de ${sessions.length}`
+                          ) : (
+                            <Link href={`/agendar/${next.serviceId}/horario?sessao=${next.id}`}>
+                              Agendar sessão {sessions.indexOf(next) + 1} de {sessions.length}
+                            </Link>
+                          )}
+                        </Button>
+                      )}
+                      <details className="type-body text-secondary-txt">
+                        <summary className="focus-visible:ring-ring cursor-pointer rounded-sm py-1 text-pink-300 outline-none focus-visible:ring-2">
+                          Ver todas as sessões e histórico
+                        </summary>
+                        <ol className="mt-2 flex flex-col gap-3">
+                          {sessions.map((s, index) => (
+                            <li
+                              key={s.id}
+                              className="border-subtle flex min-w-0 flex-col gap-2 border-t pt-3"
+                            >
+                              <p>
+                                Sessão {index + 1} de {sessions.length}
+                              </p>
+                              {!s.appointments.some((a) => occupyingSession(a.status)) && (
+                                <Button
+                                  asChild={!adminClientId}
+                                  variant="secondary"
+                                  size="sm"
+                                  className="w-full whitespace-normal"
+                                  disabled={pending}
+                                  onClick={
+                                    adminClientId
+                                      ? () => {
+                                          setSelected(s)
+                                          setDay("")
+                                          setSlots(null)
+                                          setSlot("")
+                                        }
+                                      : undefined
+                                  }
+                                >
+                                  {adminClientId ? (
+                                    `Agendar sessão ${s.position}/${p.sessions.length}`
+                                  ) : (
+                                    <Link href={`/agendar/${s.serviceId}/horario?sessao=${s.id}`}>
+                                      Agendar sessão {s.position}/{p.sessions.length}
+                                    </Link>
+                                  )}
+                                </Button>
+                              )}
+                              {s.appointments.length ? (
+                                s.appointments.map((a) => (
+                                  <div key={a.id} className="flex flex-wrap items-center gap-2">
+                                    <span>
+                                      {fmt(a.startsAt, "dd/MM/yyyy 'às' HH:mm", timezone)}
+                                    </span>
+                                    <StatusBadge status={a.status} />
+                                  </div>
+                                ))
+                              ) : (
+                                <p>Ainda sem data</p>
+                              )}
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    </section>
+                  )
+                })}
+              </div>
             </CardContent>
           </Card>
         )

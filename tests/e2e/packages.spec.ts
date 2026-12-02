@@ -91,7 +91,7 @@ test("cliente encontra o pacote no início, contrata pelo catálogo e agenda sua
     .locator('[data-slot="card"]')
     .filter({ has: page.getByRole("heading", { name: title, exact: true }) })
   await expect(contracted.getByText("0/2 concluídas", { exact: false })).toBeVisible()
-  await contracted.getByRole("link", { name: "Agendar sessão 2/2", exact: true }).click()
+  await contracted.getByRole("link", { name: "Agendar sessão 2 de 2", exact: true }).click()
   await expect(page).toHaveURL(/\/horario\?sessao=/)
   const sessionUrl = new URL(page.url())
   sessionUrl.searchParams.set("data", workdayAhead(93))
@@ -214,7 +214,7 @@ test("pacote com datas independentes, progresso compartilhado e acesso restrito"
   await expect(card.getByText("0/4 concluídas", { exact: false })).toBeVisible()
   const dates = [workdayAhead(60), workdayAhead(64)]
   for (let i = 0; i < 2; i++) {
-    await card.getByRole("button", { name: `Agendar sessão ${i + 1}/4`, exact: true }).click()
+    await card.getByRole("button", { name: `Agendar sessão ${i + 1} de 4`, exact: true }).click()
     await page.getByLabel("Data da sessão").fill(dates[i])
     await page.getByRole("button", { name: "Consultar horários" }).click()
     await page
