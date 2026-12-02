@@ -257,6 +257,15 @@ export async function getAppointmentDetail(businessId: string, id: string) {
     include: {
       client: true,
       service: true,
+      packageSession: {
+        select: {
+          position: true,
+          serviceTitle: true,
+          durationMin: true,
+          bufferMin: true,
+          package: { select: { title: true, _count: { select: { sessions: true } } } },
+        },
+      },
       reminders: { where: { channel: "WHATSAPP" }, orderBy: { sendAt: "asc" } },
       notices: { orderBy: { createdAt: "desc" }, take: 5 },
     },

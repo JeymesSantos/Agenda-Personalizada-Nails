@@ -40,6 +40,8 @@ export function MyAppointmentCard({
   editable,
   changeAllowed,
   notices = [],
+  packageSession = false,
+  packageLabel,
 }: {
   id: string
   code: string
@@ -52,6 +54,8 @@ export function MyAppointmentCard({
   editable: boolean
   changeAllowed: boolean
   notices?: AppointmentNoticeItem[]
+  packageSession?: boolean
+  packageLabel?: string
 }) {
   const monthIndex = Number(fmt(startsAt, "M", timezone)) - 1
   const day = fmt(startsAt, "dd", timezone)
@@ -73,20 +77,23 @@ export function MyAppointmentCard({
             {weekday} · {fmtRange(startsAt, serviceEndsAt, timezone)}
           </p>
           <StatusBadge status={status} className="w-fit" />
+          {packageLabel && <p className="type-body text-pink-300">{packageLabel}</p>}
         </div>
       </div>
       {editable ? (
-        <div className="grid grid-cols-3 gap-2">
+        <div className={packageSession ? "grid grid-cols-2 gap-2" : "grid grid-cols-3 gap-2"}>
           <Button asChild variant="soft" size="sm" disabled={!changeAllowed}>
             <Link href={`/meus-horarios/${id}/remarcar${q}`}>
               <RepeatIcon /> Remarcar
             </Link>
           </Button>
-          <Button asChild variant="soft" size="sm">
-            <Link href={`/meus-horarios/${id}/remarcar${q}${q ? "&" : "?"}trocar=1`}>
-              <SparklesIcon /> Serviço
-            </Link>
-          </Button>
+          {!packageSession && (
+            <Button asChild variant="soft" size="sm">
+              <Link href={`/meus-horarios/${id}/remarcar${q}${q ? "&" : "?"}trocar=1`}>
+                <SparklesIcon /> Serviço
+              </Link>
+            </Button>
+          )}
           <CancelButton id={id} token={token} allowed={changeAllowed} />
         </div>
       ) : null}

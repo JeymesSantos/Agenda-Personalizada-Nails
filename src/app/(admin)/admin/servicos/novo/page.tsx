@@ -10,9 +10,14 @@ export const metadata = { title: "Cadastrar serviço" }
 export default async function NovoServicoPage() {
   const user = await requireAdmin()
   const business = await prisma.business.findUniqueOrThrow({ where: { ownerId: user.id } })
-  const [categories, openMinutes] = await Promise.all([
+  const [categories, openMinutes, services] = await Promise.all([
     listCategories(business.id),
     typicalOpenMinutes(business.id, business.timezone),
+    prisma.service.findMany({
+      where: { businessId: business.id },
+      select: { id: true, title: true },
+      orderBy: { order: "asc" },
+    }),
   ])
   const action = saveServiceAction.bind(null, null)
 
@@ -21,6 +26,7 @@ export default async function NovoServicoPage() {
       <PageHeader eyebrow="Serviços · Novo" variant="heading" title="Cadastrar serviço" />
       <ServiceForm
         action={action}
+        packageServices={services}
         categories={categories.map((c) => ({ id: c.id, name: c.name }))}
         typicalOpenMinutes={openMinutes}
       />

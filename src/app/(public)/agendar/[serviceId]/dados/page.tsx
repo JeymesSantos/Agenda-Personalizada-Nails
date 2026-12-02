@@ -18,6 +18,8 @@ import { fmtLongDate, fmtRange } from "@/lib/dates"
 import { formatPrice } from "@/lib/money"
 import { prisma } from "@/lib/prisma"
 import { getCurrentUser } from "@/lib/session"
+import { getClientPackageSession } from "@/features/booking/queries"
+import { getPublicPackage } from "@/features/packages/queries"
 
 export const metadata: Metadata = { title: "Seus dados" }
 
@@ -29,8 +31,32 @@ export default async function DadosPage({
   const { serviceId } = await params
   const sp = await searchParams
   const b = await getPublicBusinessOrThrow()
-  const service = await getPublicService(b.id, serviceId)
+  const session =
+    typeof sp.sessao === "string" ? await getClientPackageSession(b.id, sp.sessao) : null
+  if (sp.sessao && (!session || session.serviceId !== serviceId || sp.pacote)) notFound()
+  const service = session
+    ? {
+        ...session.service,
+        title: session.serviceTitle,
+        durationMin: session.durationMin,
+        bufferMin: session.bufferMin,
+        priceCents: session.priceCents,
+        priceFrom: false,
+      }
+    : await getPublicService(b.id, serviceId, typeof sp.pacote === "string" ? sp.pacote : undefined)
   if (!service) notFound()
+  const packageTemplate =
+    typeof sp.pacote === "string" ? await getPublicPackage(b.id, sp.pacote) : null
+  if (
+    sp.pacote &&
+    (!packageTemplate || !packageTemplate.items.some((item) => item.serviceId === serviceId))
+  )
+    notFound()
+  const packageQuery = packageTemplate
+    ? `&pacote=${encodeURIComponent(packageTemplate.id)}`
+    : session
+      ? `&sessao=${encodeURIComponent(session.id)}`
+      : ""
   const iso = typeof sp.h === "string" ? sp.h : ""
   const startsAt = iso ? new Date(iso) : null
   if (!startsAt || Number.isNaN(startsAt.getTime())) redirect(`/agendar/${service.id}/horario`)
@@ -44,12 +70,12 @@ export default async function DadosPage({
           select: { name: true, whatsapp: true },
         })
       : null
-  const current = `/agendar/${service.id}/dados?h=${encodeURIComponent(iso)}`
+  const current = `/agendar/${service.id}/dados?h=${encodeURIComponent(iso)}${packageQuery}`
 
   const summary = (
     <SummaryList title="Resumo">
       <SummaryRow icon={<SparklesIcon />} label="Serviço">
-        {service.title}
+        {packageTemplate ? `${packageTemplate.title} · ${service.title}` : service.title}
       </SummaryRow>
       <SummaryRow icon={<CalendarIcon />} label="Data">
         {fmtLongDate(startsAt, b.timezone)}
@@ -58,7 +84,10 @@ export default async function DadosPage({
         {fmtRange(startsAt, serviceEndsAt, b.timezone)}
       </SummaryRow>
       <SummaryRow icon={<CreditCardIcon />} label="Valor" highlight>
-        {formatPrice(service.priceCents, service.priceFrom)}
+        {formatPrice(
+          packageTemplate?.priceCents ?? service.priceCents,
+          packageTemplate ? false : service.priceFrom,
+        )}
       </SummaryRow>
     </SummaryList>
   )
@@ -73,7 +102,7 @@ export default async function DadosPage({
       <header className="flex items-center gap-3">
         <Button asChild variant="soft" size="icon-sm" aria-label="Voltar" className="lg:hidden">
           <Link
-            href={`/agendar/${service.id}/horario?data=${iso.slice(0, 10)}&h=${encodeURIComponent(iso)}`}
+            href={`/agendar/${service.id}/horario?data=${iso.slice(0, 10)}&h=${encodeURIComponent(iso)}${packageQuery}`}
           >
             <ChevronLeftIcon />
           </Link>
@@ -85,6 +114,8 @@ export default async function DadosPage({
       </header>
       <GuestBookingForm
         serviceId={service.id}
+        packageTemplateId={packageTemplate?.id}
+        packageSessionId={session?.id}
         startsAtIso={startsAt.toISOString()}
         loginHref={`/entrar?next=${encodeURIComponent(current)}`}
         signupHref={`/cadastro?next=${encodeURIComponent(current)}`}

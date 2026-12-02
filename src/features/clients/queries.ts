@@ -45,7 +45,15 @@ export async function listClients(
   const users = await prisma.user.findMany({
     where: {
       role: "CLIENT",
-      AND: [{ OR: [{ passwordHash: { not: null } }, { appointments: { some: { businessId } } }] }],
+      AND: [
+        {
+          OR: [
+            { passwordHash: { not: null } },
+            { appointments: { some: { businessId } } },
+            { packages: { some: { businessId } } },
+          ],
+        },
+      ],
       ...(term.length > 0
         ? {
             OR: [

@@ -31,6 +31,21 @@ export async function changeAppointmentStatus(
           if (!a) throw new BookingError("Agendamento não encontrado.", "NOT_FOUND")
           if (!transitions[a.status].includes(status))
             throw new BookingError("Essa mudança de status não é permitida.", "INVALID")
+          if (a.packageSessionId && ACTIVE_STATUSES.includes(status)) {
+            const occupied = await tx.appointment.findFirst({
+              where: {
+                packageSessionId: a.packageSessionId,
+                id: { not: id },
+                status: { in: ACTIVE_STATUSES },
+              },
+              select: { id: true },
+            })
+            if (occupied)
+              throw new BookingError(
+                "Esta sessão já possui outro agendamento ativo ou concluído.",
+                "INVALID",
+              )
+          }
           if (ACTIVE_STATUSES.includes(status) && !ACTIVE_STATUSES.includes(a.status)) {
             const from = localDayStart(a.startsAt, a.business.timezone)
             const to = addDays(from, 1)

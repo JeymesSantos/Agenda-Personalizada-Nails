@@ -12,7 +12,9 @@ export type ServiceCardData = {
   title: string
   description?: string | null
   durationMin: number
+  durationLabel?: string
   priceCents: number
+  priceLabel?: string
   priceFrom?: boolean
   photoUrl?: string | null
   photoPosition?: string
@@ -69,17 +71,17 @@ export function ServiceCard({
         )}
       </div>
       <div className="flex flex-col gap-3 p-5">
-        <h3 className="type-h3">{service.title}</h3>
+        <h3 className="type-h3 break-words">{service.title}</h3>
         {service.description ? (
           <p className="type-body text-secondary-txt line-clamp-2">{service.description}</p>
         ) : null}
         <p className="type-body text-secondary-txt flex items-center gap-2">
           <ClockIcon className="size-4" aria-hidden />
-          {fmtDuration(service.durationMin)}
+          {service.durationLabel ?? fmtDuration(service.durationMin)}
         </p>
-        <div className="mt-1 flex items-center justify-between">
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
           <span className="type-h2 text-pink-300">
-            {formatPrice(service.priceCents, service.priceFrom)}
+            {service.priceLabel ?? formatPrice(service.priceCents, service.priceFrom)}
           </span>
           {cta}
         </div>

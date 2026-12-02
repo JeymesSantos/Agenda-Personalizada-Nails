@@ -12,6 +12,8 @@ import { SignOutButton } from "@/features/auth/components/sign-out-button"
 import { MyAppointmentCard } from "@/features/client-area/components/appointment-card"
 import { canChange, getMyAppointments, resolveClientAccess } from "@/features/client-area/queries"
 import { getPublicBusinessOrThrow } from "@/features/public/queries"
+import { ClientPackages } from "@/features/packages/components/client-packages"
+import { listClientPackages } from "@/features/packages/core"
 
 export const metadata: Metadata = { title: "Meus horários" }
 
@@ -28,6 +30,8 @@ export default async function MeusHorariosPage({ searchParams }: PageProps<"/meu
   ])
   const firstName = client.name.split(" ")[0]
   const tz = business.timezone
+  const packages =
+    access.kind === "member" ? await listClientPackages(business.id, access.clientId) : []
   const whatsappUrl = business.whatsapp ? `https://wa.me/55${business.whatsapp}` : null
 
   return (
@@ -46,6 +50,7 @@ export default async function MeusHorariosPage({ searchParams }: PageProps<"/meu
       />
 
       <InstallCard />
+      {access.kind === "member" && <ClientPackages packages={packages} timezone={tz} />}
 
       <Tabs defaultValue="proximos">
         <TabsList className="w-full">
@@ -69,7 +74,13 @@ export default async function MeusHorariosPage({ searchParams }: PageProps<"/meu
                 key={a.id}
                 id={a.id}
                 code={a.code}
-                serviceTitle={a.service.title}
+                serviceTitle={a.packageSession?.serviceTitle ?? a.service.title}
+                packageLabel={
+                  a.packageSession
+                    ? `${a.packageSession.package.title} · Sessão ${a.packageSession.position}/${a.packageSession.package._count.sessions}`
+                    : undefined
+                }
+                packageSession={Boolean(a.packageSessionId)}
                 notices={a.notices}
                 startsAt={a.startsAt}
                 serviceEndsAt={a.serviceEndsAt}
@@ -91,7 +102,12 @@ export default async function MeusHorariosPage({ searchParams }: PageProps<"/meu
                 key={a.id}
                 id={a.id}
                 code={a.code}
-                serviceTitle={a.service.title}
+                serviceTitle={a.packageSession?.serviceTitle ?? a.service.title}
+                packageLabel={
+                  a.packageSession
+                    ? `${a.packageSession.package.title} · Sessão ${a.packageSession.position}/${a.packageSession.package._count.sessions}`
+                    : undefined
+                }
                 notices={a.notices}
                 startsAt={a.startsAt}
                 serviceEndsAt={a.serviceEndsAt}

@@ -106,18 +106,26 @@ export function AppointmentPanel({
         </div>
       </div>
       <StatusBadge status={a.status} className="w-fit" />
+      {a.packageSession && (
+        <p className="type-body text-pink-300">
+          {a.packageSession.package.title} · Sessão {a.packageSession.position}/
+          {a.packageSession.package._count.sessions}
+        </p>
+      )}
       {!a.client.passwordHash ? <InviteClientButton clientId={a.clientId} /> : null}
 
       <dl className="flex flex-col gap-3.5">
         <SummaryRow icon={<SparklesIcon />} label="Serviço">
-          {a.service.title}
+          {a.packageSession?.serviceTitle ?? a.service.title}
         </SummaryRow>
         <SummaryRow icon={<CalendarIcon />} label="Data">
           {fmtShortDate(a.startsAt, timezone)}
         </SummaryRow>
         <SummaryRow icon={<ClockIcon />} label="Horário">
           {fmtTime(a.startsAt, timezone)} – {fmtTime(a.serviceEndsAt, timezone)}
-          {a.service.bufferMin ? ` (+${a.service.bufferMin})` : ""}
+          {(a.packageSession?.bufferMin ?? a.service.bufferMin)
+            ? ` (+${a.packageSession?.bufferMin ?? a.service.bufferMin})`
+            : ""}
         </SummaryRow>
         <SummaryRow icon={<CreditCardIcon />} label="Valor">
           {formatCents(a.priceCents)}
@@ -146,7 +154,21 @@ export function AppointmentPanel({
           serviceId={a.serviceId}
           ymd={ymd}
           note={a.note}
-          services={services}
+          services={
+            a.packageSession
+              ? [
+                  {
+                    id: a.serviceId,
+                    title: a.packageSession.serviceTitle,
+                    durationMin: a.packageSession.durationMin,
+                    bufferMin: a.packageSession.bufferMin,
+                    priceCents: a.priceCents,
+                    visible: a.service.visible,
+                  },
+                ]
+              : services
+          }
+          packageSession={Boolean(a.packageSessionId)}
         />
       </div>
       <div className="flex flex-col gap-2">

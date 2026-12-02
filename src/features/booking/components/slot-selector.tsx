@@ -24,6 +24,8 @@ export type PublicSlot = {
  */
 export function SlotSelector({
   serviceId,
+  packageTemplateId,
+  packageSessionId,
   serviceTitle,
   durationMin,
   priceCents,
@@ -35,6 +37,8 @@ export function SlotSelector({
   cancelMinHours,
 }: {
   serviceId: string
+  packageTemplateId?: string
+  packageSessionId?: string
   serviceTitle: string
   durationMin: number
   priceCents: number
@@ -50,7 +54,9 @@ export function SlotSelector({
   )
   const chosen = slots.find((s) => s.iso === selected) ?? null
   const groups = ["Manhã", "Tarde", "Noite"] as const
-  const nextHref = chosen ? `/agendar/${serviceId}/dados?h=${encodeURIComponent(chosen.iso)}` : null
+  const nextHref = chosen
+    ? `/agendar/${serviceId}/dados?h=${encodeURIComponent(chosen.iso)}${packageTemplateId ? `&pacote=${encodeURIComponent(packageTemplateId)}` : ""}${packageSessionId ? `&sessao=${encodeURIComponent(packageSessionId)}` : ""}`
+    : null
 
   const slotList = (
     <div className="flex flex-col gap-5">

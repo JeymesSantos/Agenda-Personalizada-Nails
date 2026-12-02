@@ -9,6 +9,7 @@ import { getPublicBusinessOrThrow } from "@/features/public/queries"
 import { prisma } from "@/lib/prisma"
 import { getCurrentUser } from "@/lib/session"
 import { BookingError, bookAppointment } from "./core"
+import { getClientPackageSession } from "./queries"
 
 export type PublicBookingState = {
   error?: string
@@ -48,6 +49,14 @@ export async function createPublicBookingAction(
 ): Promise<PublicBookingState> {
   const business = await getPublicBusinessOrThrow()
   const user = await getCurrentUser()
+  const packageTemplateId = String(formData.get("packageTemplateId") ?? "")
+  if (packageTemplateId.length > 128) return { error: "Pacote inválido." }
+  const packageSessionId = String(formData.get("packageSessionId") ?? "")
+  if (
+    packageSessionId &&
+    (packageTemplateId || !(await getClientPackageSession(business.id, packageSessionId)))
+  )
+    return { error: "Sessão indisponível." }
   const values = {
     name: String(formData.get("name") ?? ""),
     whatsapp: String(formData.get("whatsapp") ?? ""),
@@ -120,6 +129,8 @@ export async function createPublicBookingAction(
       businessId: business.id,
       clientId,
       serviceId,
+      packageTemplateId: packageTemplateId || undefined,
+      packageSessionId: packageSessionId || undefined,
       startsAt,
       origin: "CLIENT",
       status: "CONFIRMED",

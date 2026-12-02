@@ -16,6 +16,8 @@ import { fmt, fmtRange, fmtShortDate } from "@/lib/dates"
 import { formatCents } from "@/lib/money"
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/session"
+import { ClientPackages } from "@/features/packages/components/client-packages"
+import { listClientPackages } from "@/features/packages/core"
 
 export const metadata = { title: "Cliente" }
 
@@ -36,6 +38,14 @@ export default async function ClientePage({ params }: PageProps<"/admin/clientes
   if (!profile) notFound()
   const tz = business.timezone
   const c = profile.user
+  const [packages, templates] = await Promise.all([
+    listClientPackages(business.id, c.id),
+    prisma.packageTemplate.findMany({
+      where: { businessId: business.id, active: true },
+      select: { id: true, title: true, priceCents: true },
+      orderBy: { title: "asc" },
+    }),
+  ])
 
   const AppointmentRow = ({ a }: { a: (typeof profile.appointments)[number] }) => (
     <li>
@@ -135,6 +145,12 @@ export default async function ClientePage({ params }: PageProps<"/admin/clientes
 
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-4">
+          <ClientPackages
+            packages={packages}
+            templates={templates}
+            adminClientId={c.id}
+            timezone={tz}
+          />
           <Card>
             <CardHeader>
               <CardTitle>Acesso à conta</CardTitle>

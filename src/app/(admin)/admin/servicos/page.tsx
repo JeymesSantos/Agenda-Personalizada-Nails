@@ -9,6 +9,7 @@ import { ServiceRow } from "@/features/services/components/service-row"
 import { listServices } from "@/features/services/queries"
 import { prisma } from "@/lib/prisma"
 import { requireAdmin } from "@/lib/session"
+import { TemplateManager } from "@/features/packages/components/template-manager"
 
 export const metadata = { title: "Serviços" }
 
@@ -17,6 +18,11 @@ export default async function ServicosPage() {
   const business = await prisma.business.findUniqueOrThrow({ where: { ownerId: user.id } })
   const services = await listServices(business.id)
   const visible = services.filter((s) => s.visible).length
+  const templates = await prisma.packageTemplate.findMany({
+    where: { businessId: business.id },
+    include: { items: { orderBy: { order: "asc" } } },
+    orderBy: [{ order: "asc" }, { createdAt: "desc" }, { id: "asc" }],
+  })
 
   return (
     <main className="mx-auto flex w-full max-w-[1200px] flex-col gap-6 px-5 py-6 lg:px-10 lg:py-8">
@@ -25,11 +31,13 @@ export default async function ServicosPage() {
         variant="heading"
         title="Serviços"
         actions={
-          <Button asChild>
-            <Link href="/admin/servicos/novo">
-              <PlusIcon /> Novo serviço
-            </Link>
-          </Button>
+          <>
+            <Button asChild>
+              <Link href="/admin/servicos/novo">
+                <PlusIcon /> Novo serviço
+              </Link>
+            </Button>
+          </>
         }
       />
       {services.length === 0 ? (
@@ -65,6 +73,20 @@ export default async function ServicosPage() {
             />
           ))}
         </ul>
+      )}
+      {templates.length > 0 && (
+        <TemplateManager
+          templates={templates.map((t) => ({
+            id: t.id,
+            title: t.title,
+            priceCents: t.priceCents,
+            active: t.active,
+            photoUrl: t.photoUrls[0] ?? null,
+            photoPosition: photoPosition(t.photoFocus, t.photoUrls[0]),
+            items: t.items.map((i) => ({ serviceId: i.serviceId, quantity: i.quantity })),
+          }))}
+          services={services.map((s) => ({ id: s.id, title: s.title }))}
+        />
       )}
     </main>
   )

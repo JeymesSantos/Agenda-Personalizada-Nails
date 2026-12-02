@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { ServiceCard, type ServiceCardData } from "@/features/services/components/service-card"
+import { PackageCard, type PackageCardData } from "@/features/packages/components/package-card"
 
 export type CatalogService = ServiceCardData & {
   id: string
@@ -18,9 +19,11 @@ export type CatalogService = ServiceCardData & {
 /* Catálogo (M3 / "Ver todos os serviços"): busca, chips por categoria e cards com Agendar. */
 export function ServiceCatalog({
   services,
+  packages = [],
   ctaLabel = "Agendar",
 }: {
   services: CatalogService[]
+  packages?: PackageCardData[]
   ctaLabel?: string
 }) {
   const [query, setQuery] = useState("")
@@ -43,6 +46,11 @@ export function ServiceCatalog({
       (s.categoryName ?? "").toLowerCase().includes(q)
     )
   })
+  const filteredPackages = packages.filter((item) => {
+    if (categoryId && categoryId !== "__packages__") return false
+    const q = query.trim().toLowerCase()
+    return !q || `${item.title} ${item.description} pacote`.toLowerCase().includes(q)
+  })
 
   return (
     <div className="flex flex-col gap-5">
@@ -56,11 +64,19 @@ export function ServiceCatalog({
           startIcon={<SearchIcon />}
         />
       </div>
-      {categories.length > 0 ? (
+      {categories.length > 0 || packages.length > 0 ? (
         <ChipGroup>
           <Chip active={categoryId === null} onClick={() => setCategoryId(null)}>
             Todos
           </Chip>
+          {packages.length > 0 && (
+            <Chip
+              active={categoryId === "__packages__"}
+              onClick={() => setCategoryId(categoryId === "__packages__" ? null : "__packages__")}
+            >
+              Pacotes
+            </Chip>
+          )}
           {categories.map((c) => (
             <Chip
               key={c.id}
@@ -72,7 +88,7 @@ export function ServiceCatalog({
           ))}
         </ChipGroup>
       ) : null}
-      {filtered.length === 0 ? (
+      {filtered.length === 0 && filteredPackages.length === 0 ? (
         <EmptyState
           title="Nenhum serviço encontrado"
           description="Tente outra palavra ou categoria."
@@ -86,6 +102,9 @@ export function ServiceCatalog({
               href={`/agendar/${s.id}/horario`}
               ctaLabel={ctaLabel}
             />
+          ))}
+          {filteredPackages.map((item) => (
+            <PackageCard key={`package-${item.id}`} package={item} />
           ))}
         </div>
       )}

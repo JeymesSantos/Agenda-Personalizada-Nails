@@ -38,6 +38,7 @@ export function AppointmentActions({
   ymd,
   note,
   services,
+  packageSession = false,
 }: {
   id: string
   status: AppointmentStatus
@@ -45,6 +46,7 @@ export function AppointmentActions({
   ymd: string
   note: string | null
   services: ServiceOption[]
+  packageSession?: boolean
 }) {
   const router = useRouter()
   const pathname = usePathname()
@@ -160,6 +162,7 @@ export function AppointmentActions({
           <div className="flex flex-col gap-4">
             <select
               value={newServiceId}
+              disabled={packageSession}
               onChange={(e) => {
                 setNewServiceId(e.target.value)
                 setStartsAt(null)
