@@ -205,25 +205,53 @@ test("pacote com datas independentes, progresso compartilhado e acesso restrito"
   await page.getByRole("button", { name: "Salvar pacote" }).filter({ visible: true }).click()
   await expect(page).toHaveURL("/admin/servicos")
   await page.goto(`/admin/clientes/${client!.id}`)
-  await page.getByLabel("Adicionar pacote", { exact: true }).selectOption(template!.id)
-  await page.getByRole("button", { name: "Adicionar à cliente" }).click()
+  await expect(page.getByLabel("Adicionar pacote", { exact: true })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Adicionar à cliente" })).toHaveCount(0)
+  const dates = [workdayAhead(60), workdayAhead(64)]
+  const checkoutContext = await browser.newContext()
+  try {
+    const checkout = await checkoutContext.newPage()
+    await checkout.goto("/entrar")
+    await checkout.getByLabel("WhatsApp").fill(client!.whatsapp)
+    await checkout.getByLabel("Senha", { exact: true }).fill("packages-test-123")
+    await checkout.getByRole("button", { name: "Entrar", exact: true }).click()
+    await expect(checkout).toHaveURL(/\/meus-horarios$/)
+    await checkout.goto(`/agendar/${service!.id}/horario?pacote=${template!.id}&data=${dates[0]}`)
+    await checkout
+      .getByRole("button", { name: /^\d{2}:\d{2}$/ })
+      .first()
+      .click()
+    await checkout
+      .getByRole("link", { name: "Continuar", exact: true })
+      .filter({ visible: true })
+      .click()
+    await checkout.getByRole("button", { name: "Confirmar agendamento", exact: true }).click()
+    await expect(checkout).toHaveURL(/\/agendamento\//)
+  } finally {
+    await checkoutContext.close()
+  }
+  await page.reload()
   const packages = page.getByRole("region", { name: "Pacotes da cliente" })
   const card = packages
     .locator('[data-slot="card"]')
     .filter({ has: page.getByRole("heading", { name: title, exact: true }) })
   await expect(card.getByText("0/4 concluídas", { exact: false })).toBeVisible()
-  const dates = [workdayAhead(60), workdayAhead(64)]
-  for (let i = 0; i < 2; i++) {
-    await card.getByRole("button", { name: `Agendar sessão ${i + 1} de 4`, exact: true }).click()
-    await page.getByLabel("Data da sessão").fill(dates[i])
-    await page.getByRole("button", { name: "Consultar horários" }).click()
-    await page
-      .getByRole("dialog")
-      .getByRole("button", { name: /^\d{2}:\d{2}$/ })
-      .first()
-      .click()
-    await page.getByRole("button", { name: "Confirmar sessão", exact: true }).click()
-    await expect(page.getByRole("dialog")).toHaveCount(0)
+  await card.getByRole("button", { name: "Agendar sessão 2 de 4", exact: true }).click()
+  await page.getByLabel("Data da sessão").fill(dates[1])
+  await page.getByRole("button", { name: "Consultar horários" }).click()
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /^\d{2}:\d{2}$/ })
+    .first()
+    .click()
+  await page.getByRole("button", { name: "Confirmar sessão", exact: true }).click()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
+    await packages.screenshot({ path: testInfo.outputPath(`admin-client-packages-${width}.png`) })
   }
   const rows = await db.one<{ id: string; secondId: string; secondStart: Date }>(
     `select a.id, b.id as "secondId", b."startsAt" as "secondStart" from "ClientPackage" p
