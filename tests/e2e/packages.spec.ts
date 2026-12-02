@@ -236,16 +236,33 @@ test("pacote com datas independentes, progresso compartilhado e acesso restrito"
     .locator('[data-slot="card"]')
     .filter({ has: page.getByRole("heading", { name: title, exact: true }) })
   await expect(card.getByText("0/4 concluídas", { exact: false })).toBeVisible()
-  await card.getByRole("button", { name: "Agendar sessão 2 de 4", exact: true }).click()
-  await page.getByLabel("Data da sessão").fill(dates[1])
-  await page.getByRole("button", { name: "Consultar horários" }).click()
+  await card.getByRole("link", { name: "Agendar sessão 2 de 4", exact: true }).click()
+  await expect(page).toHaveURL(/\/admin\/agenda\/novo\?sessao=/)
+  const sessionUrl = new URL(page.url())
+  sessionUrl.searchParams.set("data", dates[1])
+  await page.goto(sessionUrl.toString())
+  await expect(page.getByRole("region", { name: "Cliente do agendamento" })).toContainText(
+    "Cliente de pacotes",
+  )
+  await expect(page.getByRole("tab", { name: "Nova cliente" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Trocar", exact: true })).toHaveCount(0)
   await page
-    .getByRole("dialog")
+    .getByRole("region", { name: "Horários disponíveis" })
     .getByRole("button", { name: /^\d{2}:\d{2}$/ })
     .first()
     .click()
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true)
+    await page.screenshot({
+      path: testInfo.outputPath(`admin-session-booking-${width}.png`),
+      fullPage: true,
+    })
+  }
   await page.getByRole("button", { name: "Confirmar sessão", exact: true }).click()
-  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page).toHaveURL(new RegExp(`/admin/clientes/${client!.id}#pacote-`))
   for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     expect(

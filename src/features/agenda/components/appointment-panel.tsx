@@ -18,7 +18,7 @@ import { ReminderList } from "@/features/reminders/components/reminder-list"
 import { reminderText, whatsappLink } from "@/features/reminders/templates"
 import type { getAppointmentDetail } from "../queries"
 import { AppointmentActions } from "./appointment-actions"
-import type { ServiceOption } from "./new-appointment-dialog"
+import type { ServiceOption } from "../booking-types"
 
 type Detail = NonNullable<Awaited<ReturnType<typeof getAppointmentDetail>>>
 

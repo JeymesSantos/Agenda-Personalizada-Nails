@@ -1,27 +1,12 @@
-"use client"
-
 import Link from "next/link"
 import { CalendarDays } from "lucide-react"
-import { useState, useTransition } from "react"
-import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog"
-import { SlotButton } from "@/components/ui/slot-button"
 import { StatusBadge } from "@/components/ui/status-badge"
 import { fmt } from "@/lib/dates"
 import { formatCentsExact } from "@/lib/money"
 import { occupyingSession } from "../rules"
-import { bookPackageSessionAction, packageSlotsAction } from "../actions"
 
 type Session = {
   id: string
@@ -45,11 +30,6 @@ export function ClientPackages({
   timezone: string
   adminClientId?: string
 }) {
-  const [pending, startTransition] = useTransition()
-  const [selected, setSelected] = useState<Session | null>(null)
-  const [day, setDay] = useState("")
-  const [slots, setSlots] = useState<{ iso: string; label: string }[] | null>(null)
-  const [slot, setSlot] = useState("")
   return (
     <section aria-label="Pacotes da cliente" className="flex min-w-0 flex-col gap-4">
       <h2 className="type-h3">{adminClientId ? "Pacotes da cliente" : "Meus pacotes"}</h2>
@@ -197,28 +177,19 @@ export function ClientPackages({
                       </ol>
                       {next && (
                         <Button
-                          asChild={!adminClientId}
-                          variant={booked.length ? "secondary" : "primary"}
-                          className="h-auto min-h-12 w-full px-3 py-3 whitespace-normal"
-                          disabled={pending}
-                          onClick={
-                            adminClientId
-                              ? () => {
-                                  setSelected(next)
-                                  setDay("")
-                                  setSlots(null)
-                                  setSlot("")
-                                }
-                              : undefined
-                          }
+                          asChild
+                          variant="secondary"
+                          className="hover:bg-gradient-primary h-auto min-h-12 w-full px-3 py-3 whitespace-normal hover:border-transparent hover:text-pink-100"
                         >
-                          {adminClientId ? (
-                            `Agendar sessão ${sessions.indexOf(next) + 1} de ${sessions.length}`
-                          ) : (
-                            <Link href={`/agendar/${next.serviceId}/horario?sessao=${next.id}`}>
-                              Agendar sessão {sessions.indexOf(next) + 1} de {sessions.length}
-                            </Link>
-                          )}
+                          <Link
+                            href={
+                              adminClientId
+                                ? `/admin/agenda/novo?sessao=${next.id}`
+                                : `/agendar/${next.serviceId}/horario?sessao=${next.id}`
+                            }
+                          >
+                            Agendar sessão {sessions.indexOf(next) + 1} de {sessions.length}
+                          </Link>
                         </Button>
                       )}
                       <details className="type-body text-secondary-txt">
@@ -236,29 +207,20 @@ export function ClientPackages({
                               </p>
                               {!s.appointments.some((a) => occupyingSession(a.status)) && (
                                 <Button
-                                  asChild={!adminClientId}
+                                  asChild
                                   variant="secondary"
                                   size="sm"
-                                  className="w-full whitespace-normal"
-                                  disabled={pending}
-                                  onClick={
-                                    adminClientId
-                                      ? () => {
-                                          setSelected(s)
-                                          setDay("")
-                                          setSlots(null)
-                                          setSlot("")
-                                        }
-                                      : undefined
-                                  }
+                                  className="hover:bg-gradient-primary w-full whitespace-normal hover:border-transparent hover:text-pink-100"
                                 >
-                                  {adminClientId ? (
-                                    `Agendar sessão ${s.position}/${p.sessions.length}`
-                                  ) : (
-                                    <Link href={`/agendar/${s.serviceId}/horario?sessao=${s.id}`}>
-                                      Agendar sessão {s.position}/{p.sessions.length}
-                                    </Link>
-                                  )}
+                                  <Link
+                                    href={
+                                      adminClientId
+                                        ? `/admin/agenda/novo?sessao=${s.id}`
+                                        : `/agendar/${s.serviceId}/horario?sessao=${s.id}`
+                                    }
+                                  >
+                                    Agendar sessão {s.position}/{p.sessions.length}
+                                  </Link>
                                 </Button>
                               )}
                               {s.appointments.length ? (
@@ -289,87 +251,6 @@ export function ClientPackages({
         Cada sessão tem sua própria data. Remarcações mantêm a sessão; cancelamentos e faltas não
         consomem o pacote.
       </p>
-      <Dialog
-        open={Boolean(selected)}
-        onOpenChange={(open) => {
-          if (!open && !pending) setSelected(null)
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Agendar sessão {selected?.position}</DialogTitle>
-            <DialogDescription>
-              {selected?.serviceTitle}. Escolha uma data e consulte os horários disponíveis.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            className="flex min-w-0 flex-col gap-3"
-            onSubmit={(e) => {
-              e.preventDefault()
-              setSlot("")
-              startTransition(async () => {
-                const r = await packageSlotsAction(selected!.id, day)
-                if (r.error) toast.error(r.error)
-                else setSlots(r.slots ?? [])
-              })
-            }}
-          >
-            <Label htmlFor="session-day">Data da sessão</Label>
-            <Input
-              id="session-day"
-              type="date"
-              value={day}
-              min={fmt(new Date(), "yyyy-MM-dd", timezone)}
-              required
-              disabled={pending}
-              onChange={(e) => {
-                setDay(e.target.value)
-                setSlots(null)
-                setSlot("")
-              }}
-            />
-            <Button type="submit" variant="secondary" disabled={pending || !day}>
-              {pending ? "Consultando…" : "Consultar horários"}
-            </Button>
-          </form>
-          {slots && (
-            <div className="flex flex-wrap gap-2" aria-label="Horários disponíveis">
-              {slots.length ? (
-                slots.map((s) => (
-                  <SlotButton
-                    key={s.iso}
-                    selected={slot === s.iso}
-                    disabled={pending}
-                    onClick={() => setSlot(s.iso)}
-                  >
-                    {s.label}
-                  </SlotButton>
-                ))
-              ) : (
-                <p className="type-body">Nenhum horário livre. Escolha outra data.</p>
-              )}
-            </div>
-          )}
-          <Button
-            disabled={pending || !slot}
-            onClick={() =>
-              startTransition(async () => {
-                const r = await bookPackageSessionAction(selected!.id, slot)
-                if (r.error) {
-                  toast.error(r.error)
-                  setSlot("")
-                  setSlots(null)
-                } else {
-                  toast.success(r.success)
-                  setSelected(null)
-                }
-              })
-            }
-          >
-            {pending ? "Aguarde…" : "Confirmar sessão"}
-          </Button>
-        </DialogContent>
-      </Dialog>
     </section>
   )
 }
