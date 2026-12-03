@@ -7,6 +7,7 @@ import {
 } from "lucide-react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
 import { InviteClientButton } from "@/features/clients/components/invite-client-button"
 import { AppointmentNotices } from "@/components/ui/appointment-notices"
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -107,10 +108,13 @@ export function AppointmentPanel({
       </div>
       <StatusBadge status={a.status} className="w-fit" />
       {a.packageSession && (
-        <p className="type-body text-pink-300">
-          {a.packageSession.package.title} · Sessão {a.packageSession.position}/
-          {a.packageSession.package._count.sessions}
-        </p>
+        <div className="flex flex-col gap-2">
+          <Badge variant="magenta">Pacote</Badge>
+          <p className="type-body text-pink-300">
+            {a.packageSession.package.title} · Sessão {a.packageSession.position}/
+            {a.packageSession.package._count.sessions}
+          </p>
+        </div>
       )}
       {!a.client.passwordHash ? <InviteClientButton clientId={a.clientId} /> : null}
 
