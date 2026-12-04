@@ -86,7 +86,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin"
             <Link href="/admin/disponibilidade?bloquear=1">Bloquear horário</Link>
           </Button>
           <Button asChild>
-            <Link href="/admin/agenda?novo=1">
+            <Link href="/admin/agenda/novo">
               <PlusIcon /> Novo agendamento
             </Link>
           </Button>
@@ -191,7 +191,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/admin"
 
       <section className="grid grid-cols-3 gap-3 lg:hidden">
         {[
-          { href: "/admin/agenda?novo=1", label: "Agendar", icon: <PlusIcon /> },
+          { href: "/admin/agenda/novo", label: "Agendar", icon: <PlusIcon /> },
           { href: "/admin/disponibilidade?bloquear=1", label: "Bloquear", icon: <LockIcon /> },
           { href: "/admin/despesas?nova=1", label: "Despesa", icon: <ReceiptIcon /> },
         ].map((a) => (

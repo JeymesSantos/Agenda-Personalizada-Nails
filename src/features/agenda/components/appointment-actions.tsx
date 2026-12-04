@@ -22,7 +22,7 @@ import {
   updateAppointmentNoteAction,
   type ActionResult,
 } from "../actions"
-import type { ServiceOption } from "./new-appointment-dialog"
+import type { ServiceOption } from "../booking-types"
 import { SlotPicker } from "./slot-picker"
 
 /*
