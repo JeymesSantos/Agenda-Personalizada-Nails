@@ -1,6 +1,7 @@
 import "dotenv/config"
+import { TZDate } from "@date-fns/tz"
 import { addDays } from "date-fns"
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
 
@@ -19,22 +20,47 @@ describe.skipIf(!hasDb)("lembretes", () => {
     adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL! }),
   })
   let businessId: string
+  let ownerId: string
   let serviceId: string
   let clientId: string
-  let clientEmail = ""
   let appointmentId: string
 
   beforeAll(async () => {
-    const business = await prisma.business.findFirstOrThrow()
+    const owner = await prisma.user.create({ data: { name: "Admin lembretes", role: "ADMIN" } })
+    ownerId = owner.id
+    const business = await prisma.business.create({
+      data: {
+        ownerId,
+        name: "Studio teste lembretes",
+        slug: `reminders-${ownerId}`,
+        codePrefix: `REM${ownerId}`,
+        timezone: "America/Sao_Paulo",
+        workingHours: {
+          create: Array.from({ length: 7 }, (_, weekday) => ({
+            weekday,
+            enabled: true,
+            startMin: 540,
+            endMin: 1140,
+          })),
+        },
+      },
+    })
     businessId = business.id
-    const service = await prisma.service.findFirstOrThrow({ where: { businessId, visible: true } })
+    const service = await prisma.service.create({
+      data: {
+        businessId,
+        title: "Serviço teste",
+        durationMin: 60,
+        bufferMin: 15,
+        priceCents: 5000,
+      },
+    })
     serviceId = service.id
     const stamp = Date.now()
-    clientEmail = `lembrete-${stamp}@example.com`
     const client = await prisma.user.create({
       data: {
         name: "Teste Lembrete",
-        email: clientEmail,
+        email: `lembrete-${stamp}@example.com`,
         whatsapp: `57${stamp}`.slice(0, 13),
         role: "CLIENT",
       },
@@ -43,17 +69,23 @@ describe.skipIf(!hasDb)("lembretes", () => {
   })
 
   afterAll(async () => {
-    if (appointmentId) await prisma.appointment.delete({ where: { id: appointmentId } })
-    await prisma.user.delete({ where: { id: clientId } })
+    if (businessId) await prisma.business.delete({ where: { id: businessId } })
+    await prisma.user.deleteMany({ where: { id: { in: [clientId, ownerId].filter(Boolean) } } })
     await prisma.$disconnect()
   })
 
-  it("agendar cria confirmação + 24 h + 2 h por canal", async () => {
+  beforeEach(async () => {
     const { bookAppointment } = await import("../../src/features/booking/core")
-    /* 20 dias à frente (fora dos agendamentos do seed), dia útil, 9:00 em São Paulo */
-    const startsAt = addDays(new Date(), 20)
-    if (startsAt.getUTCDay() === 0) startsAt.setUTCDate(startsAt.getUTCDate() + 1)
-    startsAt.setUTCHours(12, 0, 0, 0)
+    const day = new TZDate(addDays(new Date(), 20), "America/Sao_Paulo")
+    const startsAt = new TZDate(
+      day.getFullYear(),
+      day.getMonth(),
+      day.getDate(),
+      9,
+      0,
+      0,
+      "America/Sao_Paulo",
+    )
     const a = await bookAppointment({
       businessId,
       clientId,
@@ -63,6 +95,13 @@ describe.skipIf(!hasDb)("lembretes", () => {
       status: "CONFIRMED",
     })
     appointmentId = a.id
+  })
+
+  afterEach(async () => {
+    await prisma.appointment.deleteMany({ where: { businessId } })
+  })
+
+  it("agendar cria confirmação + 24 h + 2 h somente no WhatsApp", async () => {
     const reminders = await prisma.reminder.findMany({ where: { appointmentId } })
     expect(reminders).toHaveLength(3)
     expect(reminders.filter((r) => r.channel === "EMAIL")).toHaveLength(0)
@@ -98,15 +137,25 @@ describe.skipIf(!hasDb)("lembretes", () => {
     const wa = await prisma.reminder.findMany({ where: { appointmentId, channel: "WHATSAPP" } })
     expect(wa).toHaveLength(3)
     expect(wa.every((r) => r.status === "SCHEDULED")).toBe(true)
-    // O histórico de envios manuais continua preservado ao cancelar.
-    await prisma.reminder.update({
-      where: { id: wa[0].id },
-      data: { status: "SENT", sentAt: new Date() },
-    })
   })
 
   it("cancelar o agendamento cancela os pendentes e preserva os enviados", async () => {
     const { cancelReminders } = await import("../../src/features/reminders/core")
+    const sent = await prisma.reminder.findFirstOrThrow({
+      where: { appointmentId, channel: "WHATSAPP" },
+    })
+    await prisma.reminder.update({
+      where: { id: sent.id },
+      data: { status: "SENT", sentAt: new Date() },
+    })
+    await prisma.reminder.createMany({
+      data: ["CONFIRMATION", "BEFORE_24H"].map((kind) => ({
+        appointmentId,
+        channel: "EMAIL" as const,
+        kind: kind as "CONFIRMATION" | "BEFORE_24H",
+        sendAt: new Date(),
+      })),
+    })
     await prisma.appointment.update({ where: { id: appointmentId }, data: { status: "CANCELLED" } })
     await cancelReminders(appointmentId)
     const reminders = await prisma.reminder.findMany({ where: { appointmentId } })
