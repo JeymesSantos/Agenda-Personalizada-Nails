@@ -14,7 +14,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -50,8 +49,8 @@ function baseName(file: File) {
 }
 
 /*
- * Biblioteca de mídias de fundo (/admin/fundos): tile de envio de fotos,
- * diálogo de vídeo (arquivo + pôster) e grade com nome editável, telas em
+ * Biblioteca de mídias de fundo (/admin/fundos): envio de fotos e vídeos pela grade,
+ * diálogo de vídeo (nome + pôster) e grade com nome editável, telas em
  * que a mídia aparece e exclusão.
  */
 export function MediaLibrary({
@@ -64,14 +63,30 @@ export function MediaLibrary({
   pathPrefix: string
 }) {
   const [uploading, startUpload] = useTransition()
+  const [videos, setVideos] = useState<File[]>([])
+  const uploadRef = useRef<HTMLInputElement>(null)
+  const tileRef = useRef<HTMLButtonElement>(null)
+  const processingRef = useRef(false)
+  const busy = uploading || videos.length > 0
 
-  function onPhotos(files: FileList | null) {
-    if (!files?.length) return
+  function onFiles(files: FileList | null) {
+    if (!files?.length || processingRef.current || busy) return
+    processingRef.current = true
     const list = Array.from(files)
     startUpload(async () => {
       let sent = 0
+      const selectedVideos: File[] = []
       for (const file of list) {
         try {
+          const isVideo = VIDEO_ACCEPT.split(",").includes(file.type)
+          if (!isVideo && !IMAGE_ACCEPT.split(",").includes(file.type))
+            throw new Error("Escolha uma foto JPEG, PNG ou WebP, ou um vídeo MP4 ou WebM.")
+          if (file.size > (isVideo ? 50 : 5) * 1024 * 1024)
+            throw new Error(isVideo ? "O vídeo deve ter até 50 MB." : "A foto deve ter até 5 MB.")
+          if (isVideo) {
+            selectedVideos.push(file)
+            continue
+          }
           const url = await uploadBackgroundFile(file, "image", uploadMode, pathPrefix)
           const r = await createBackgroundMediaAction({ kind: "IMAGE", url, name: baseName(file) })
           if (r.error) throw new Error(r.error)
@@ -82,6 +97,8 @@ export function MediaLibrary({
       }
       if (sent > 0)
         toast.success(`${sent} foto${sent > 1 ? "s" : ""} adicionada${sent > 1 ? "s" : ""}.`)
+      setVideos(selectedVideos)
+      processingRef.current = false
     })
   }
 
@@ -96,48 +113,58 @@ export function MediaLibrary({
             MB, de preferência curtos e sem áudio.
           </p>
         </div>
-        <div className="flex gap-2">
-          <VideoDialog uploadMode={uploadMode} pathPrefix={pathPrefix} />
-          <Button asChild>
-            <label htmlFor="bg-photo-input" className="cursor-pointer">
-              <UploadIcon /> {uploading ? "Enviando…" : "Enviar fotos"}
-            </label>
-          </Button>
-          <input
-            id="bg-photo-input"
-            type="file"
-            accept={IMAGE_ACCEPT}
-            multiple
-            className="sr-only"
-            disabled={uploading}
-            onChange={(e) => {
-              onPhotos(e.target.files)
-              e.target.value = ""
-            }}
-          />
-        </div>
       </div>
 
+      <input
+        ref={uploadRef}
+        type="file"
+        accept={`${IMAGE_ACCEPT},${VIDEO_ACCEPT}`}
+        multiple
+        hidden
+        disabled={busy}
+        aria-label="Selecionar fotos e vídeos"
+        onChange={(e) => {
+          onFiles(e.target.files)
+          e.target.value = ""
+        }}
+      />
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
-        <label
-          htmlFor="bg-photo-input"
-          className="border-magenta-500/60 hover:bg-magenta-500/5 flex aspect-[4/3] cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed text-center transition-colors"
+        <button
+          ref={tileRef}
+          type="button"
+          disabled={busy}
+          aria-busy={uploading}
+          onClick={() => uploadRef.current?.click()}
+          className="border-magenta-500/60 hover:bg-magenta-500/5 focus-visible:outline-magenta-500 flex aspect-[4/3] cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed px-3 text-center transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-60"
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => {
             e.preventDefault()
-            onPhotos(e.dataTransfer.files)
+            onFiles(e.dataTransfer.files)
           }}
         >
           <UploadIcon className="size-6 text-pink-300" aria-hidden />
           <span className="type-body-medium text-pink-300">
-            {uploading ? "Enviando…" : "Enviar fotos"}
+            {uploading ? "Enviando…" : "Enviar fotos e vídeos"}
           </span>
           <span className="type-body text-secondary-txt">ou arraste aqui</span>
-        </label>
+        </button>
         {media.map((m) => (
           <MediaCard key={m.id} media={m} />
         ))}
       </div>
+      {videos[0] ? (
+        <VideoDialog
+          key={videos.length}
+          video={videos[0]}
+          uploadMode={uploadMode}
+          pathPrefix={pathPrefix}
+          onDone={() => setVideos((remaining) => remaining.slice(1))}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            tileRef.current?.focus()
+          }}
+        />
+      ) : null}
     </section>
   )
 }
@@ -251,26 +278,25 @@ export function MediaThumb({
   )
 }
 
-function VideoDialog({ uploadMode, pathPrefix }: { uploadMode: UploadMode; pathPrefix: string }) {
-  const [open, setOpen] = useState(false)
-  const [name, setName] = useState("")
+function VideoDialog({
+  video,
+  uploadMode,
+  pathPrefix,
+  onDone,
+  onCloseAutoFocus,
+}: {
+  video: File
+  uploadMode: UploadMode
+  pathPrefix: string
+  onDone: () => void
+  onCloseAutoFocus: (event: Event) => void
+}) {
+  const [name, setName] = useState(baseName(video))
   const [pending, startTransition] = useTransition()
-  const videoRef = useRef<HTMLInputElement>(null)
   const posterRef = useRef<HTMLInputElement>(null)
 
-  const reset = () => {
-    setName("")
-    if (videoRef.current) videoRef.current.value = ""
-    if (posterRef.current) posterRef.current.value = ""
-  }
-
   const submit = () => {
-    const video = videoRef.current?.files?.[0]
     const poster = posterRef.current?.files?.[0]
-    if (!video) {
-      toast.error("Escolha o arquivo de vídeo.")
-      return
-    }
     startTransition(async () => {
       try {
         const url = await uploadBackgroundFile(video, "video", uploadMode, pathPrefix)
@@ -285,8 +311,7 @@ function VideoDialog({ uploadMode, pathPrefix }: { uploadMode: UploadMode; pathP
         })
         if (r.error) throw new Error(r.error)
         toast.success(r.success)
-        setOpen(false)
-        reset()
+        onDone()
       } catch (e) {
         toast.error(e instanceof Error ? e.message : "Falha ao enviar o vídeo.")
       }
@@ -295,18 +320,13 @@ function VideoDialog({ uploadMode, pathPrefix }: { uploadMode: UploadMode; pathP
 
   return (
     <Dialog
-      open={open}
+      open
       onOpenChange={(o) => {
         if (pending) return
-        setOpen(o)
+        if (!o) onDone()
       }}
     >
-      <DialogTrigger asChild>
-        <Button variant="secondary">
-          <FilmIcon /> Enviar vídeo
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-[480px]">
+      <DialogContent className="sm:max-w-[480px]" onCloseAutoFocus={onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>Enviar vídeo</DialogTitle>
           <DialogDescription>
@@ -323,19 +343,8 @@ function VideoDialog({ uploadMode, pathPrefix }: { uploadMode: UploadMode; pathP
           }}
         >
           <div className="flex flex-col gap-2">
-            <Label htmlFor="bg-video-file">Vídeo</Label>
-            <Input
-              id="bg-video-file"
-              ref={videoRef}
-              type="file"
-              accept={VIDEO_ACCEPT}
-              required
-              className="h-12 py-3"
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (f && !name) setName(baseName(f))
-              }}
-            />
+            <p className="type-body-medium">Vídeo selecionado</p>
+            <p className="type-body text-secondary-txt break-all">{video.name}</p>
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="bg-video-poster">Pôster (opcional, recomendado)</Label>
@@ -359,12 +368,7 @@ function VideoDialog({ uploadMode, pathPrefix }: { uploadMode: UploadMode; pathP
             />
           </div>
           <DialogFooter>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setOpen(false)}
-              disabled={pending}
-            >
+            <Button type="button" variant="secondary" onClick={onDone} disabled={pending}>
               Cancelar
             </Button>
             <Button type="submit" disabled={pending}>

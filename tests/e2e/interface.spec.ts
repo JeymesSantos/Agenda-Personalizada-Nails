@@ -207,9 +207,9 @@ test("fundos: upload, enquadramento, vínculo com tela e exclusão", async ({ pa
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4i8AAAAASUVORK5CYII=",
       "base64",
     )
-    await page
-      .locator("#bg-photo-input")
-      .setInputFiles({ name: `${name}.png`, mimeType: "image/png", buffer })
+    const chooser = page.waitForEvent("filechooser")
+    await page.getByRole("button", { name: "Enviar fotos e vídeos" }).click()
+    await (await chooser).setFiles({ name: `${name}.png`, mimeType: "image/png", buffer })
     await expect(page.getByRole("button", { name: `Enquadrar ${name}`, exact: true })).toBeVisible()
     await page.getByRole("button", { name: `Enquadrar ${name}`, exact: true }).click()
     const dialog = page.getByRole("dialog")
@@ -260,6 +260,64 @@ test("fundos: upload, enquadramento, vínculo com tela e exclusão", async ({ pa
         db.count('select count(*) from "BackgroundAssignment" where "mediaId" = $1', [media!.id]),
       )
       .toBe(0)
+  } finally {
+    await db.close()
+  }
+})
+
+test("fundos: drop misto, vídeos em sequência e pôster opcional", async ({ page }) => {
+  const db = new TestDb()
+  const prefix = `drop-qa-${Date.now()}`
+  try {
+    await loginAdmin(page)
+    await page.goto("/admin/fundos")
+    const png =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a4i8AAAAASUVORK5CYII="
+    const files = await page.evaluateHandle(
+      ({ prefix, png }) => {
+        const data = new DataTransfer()
+        const bytes = Uint8Array.from(atob(png), (char) => char.charCodeAt(0))
+        data.items.add(new File([bytes], `${prefix}.png`, { type: "image/png" }))
+        data.items.add(new File(["video fixture"], `${prefix}-1.webm`, { type: "video/webm" }))
+        data.items.add(new File(["video fixture"], `${prefix}-2.mp4`, { type: "video/mp4" }))
+        data.items.add(new File(["invalid"], "invalid.txt", { type: "text/plain" }))
+        return data
+      },
+      { prefix, png },
+    )
+    await page.getByRole("button", { name: "Enviar fotos e vídeos" }).dispatchEvent("drop", {
+      dataTransfer: files,
+    })
+    await files.dispose()
+    await expect(page.getByText("invalid.txt:", { exact: false })).toBeVisible()
+    const dialog = page.getByRole("dialog")
+    await expect(dialog.getByText(`${prefix}-1.webm`, { exact: true })).toBeVisible()
+    await dialog.getByLabel("Pôster (opcional, recomendado)").setInputFiles({
+      name: "poster.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(png, "base64"),
+    })
+    await dialog.getByRole("button", { name: "Adicionar vídeo" }).click()
+    await expect(dialog.getByText(`${prefix}-2.mp4`, { exact: true })).toBeVisible()
+    await dialog.getByRole("button", { name: "Adicionar vídeo" }).click()
+    await expect(dialog).toBeHidden()
+    const result = await db.one<{ media: { kind: string; posterUrl: string | null }[] }>(
+      'select json_agg(m order by m.name) as media from (select name, kind, "posterUrl" from "BackgroundMedia" where name like $1) m',
+      [`${prefix}%`],
+    )
+    const rows = result!.media
+    expect(rows).toHaveLength(3)
+    expect(rows[0]).toMatchObject({ kind: "IMAGE", posterUrl: null })
+    expect(rows[1].kind).toBe("VIDEO")
+    expect(rows[1].posterUrl).toBeTruthy()
+    expect(rows[2]).toMatchObject({ kind: "VIDEO", posterUrl: null })
+    for (const name of [prefix, `${prefix}-1`, `${prefix}-2`]) {
+      page.once("dialog", (confirmation) => confirmation.accept())
+      await page.getByRole("button", { name: `Excluir ${name}`, exact: true }).click()
+      await expect(page.getByRole("button", { name: `Excluir ${name}`, exact: true })).toHaveCount(
+        0,
+      )
+    }
   } finally {
     await db.close()
   }
