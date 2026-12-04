@@ -56,6 +56,8 @@ test("admin prepara convite manual e cliente ativa a conta preservando o histór
       await db.count('select count(*) from "Appointment" where "clientId" = $1', [guest!.id]),
     ).toBe(before)
     await client.goto("/api/auth/sair")
+    await client.goto("/meus-horarios")
+    await expect(client).toHaveURL(/\/entrar\?next=/)
     await client.goto(url)
     await client.getByLabel("Nome", { exact: true }).fill(guest!.name)
     await client.getByLabel("WhatsApp", { exact: true }).fill(guest!.whatsapp)
@@ -106,6 +108,8 @@ test("recuperação manual troca a senha e o mesmo link não pode ser reutilizad
     await client.getByRole("button", { name: "Entrar", exact: true }).click()
     await expect(client).toHaveURL(/\/meus-horarios$/)
     await client.goto("/api/auth/sair")
+    await client.goto("/meus-horarios")
+    await expect(client).toHaveURL(/\/entrar\?next=/)
     await client.goto(url)
     await expect(client.getByText("Link inválido, expirado ou já utilizado.")).toBeVisible()
     await expect(client.getByRole("button", { name: "Salvar nova senha" })).toHaveCount(0)
