@@ -74,6 +74,20 @@ export async function listPublicPhotos(businessId: string, albumId?: string) {
   })
 }
 
+export async function listPublicHighlights(businessId: string) {
+  return prisma.photo.findMany({
+    where: { businessId, featuredOnBio: true },
+    select: {
+      id: true,
+      url: true,
+      caption: true,
+      wantThis: true,
+      service: { select: { id: true, title: true, visible: true } },
+    },
+    orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+  })
+}
+
 export async function listPublicAlbums(businessId: string) {
   return prisma.album.findMany({
     where: { businessId, photos: { some: {} } },
