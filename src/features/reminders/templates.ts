@@ -1,5 +1,5 @@
 import type { ReminderKind } from "@/generated/prisma/enums"
-import { fmtLongDate, fmtTime } from "@/lib/dates"
+import { fmtLongDate, fmtTime, isToday } from "@/lib/dates"
 
 /*
  * Textos dos lembretes (e-mail e WhatsApp). Funções puras: recebem só o que
@@ -68,12 +68,14 @@ function intro(ctx: ReminderContext) {
 }
 
 /* Texto curto para WhatsApp (link wa.me) e para a versão em texto do e-mail. */
-export function reminderText(ctx: ReminderContext): string {
+export function reminderText(ctx: ReminderContext, now = new Date()): string {
   const lines = [
     intro(ctx),
     "",
     `${ctx.serviceTitle}`,
-    when(ctx),
+    ctx.kind === "CONFIRMATION" && isToday(ctx.startsAt, now, ctx.timezone)
+      ? `Hoje, às ${fmtTime(ctx.startsAt, ctx.timezone)}`
+      : when(ctx),
     place(ctx),
     "",
     `Precisa remarcar ou cancelar? ${manageUrl(ctx)}`,
