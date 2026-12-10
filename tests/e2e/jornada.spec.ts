@@ -140,7 +140,20 @@ test("jornada completa: serviço → bloqueio → agendamento → conclusão →
 
   await test.step("admin conclui o atendimento", async () => {
     const a = await db.appointmentByCode(firstCode)
-    await page.goto(`/admin/agenda?visao=dia&data=${day}&agendamento=${a!.id}`)
+    // Simula a chegada do atendimento ao período atual, somente no banco E2E.
+    // A reserva/cancelamento continuam em datas futuras reais; a receita é do ano atual.
+    // Preserva duração e reorganização, sem depender de vagas antes da virada do ano.
+    const completion = await db.one<{ day: string }>(
+      `update "Appointment" a set
+         "serviceEndsAt" = now() + (a."serviceEndsAt" - a."startsAt"),
+         "endsAt" = now() + (a."endsAt" - a."startsAt"),
+         "startsAt" = now()
+       from "Business" b where a.id = $1 and b.id = a."businessId"
+       returning to_char(a."startsAt" at time zone b.timezone, 'YYYY-MM-DD') as day`,
+      [a!.id],
+    )
+    expect(completion).not.toBeNull()
+    await page.goto(`/admin/agenda?visao=dia&data=${completion!.day}&agendamento=${a!.id}`)
     await expect(page.getByRole("heading", { name: "Detalhe do agendamento" })).toBeVisible()
     await expect(page.getByText(CLIENT.name).first()).toBeVisible()
     await page.getByRole("button", { name: "Marcar como concluído" }).click()
