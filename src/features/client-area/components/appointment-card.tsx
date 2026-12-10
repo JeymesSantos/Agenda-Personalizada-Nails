@@ -2,6 +2,7 @@ import Link from "next/link"
 import { RepeatIcon, SparklesIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import { AppointmentNotices, type AppointmentNoticeItem } from "@/components/ui/appointment-notices"
 import { StatusBadge } from "@/components/ui/status-badge"
 import type { AppointmentStatus } from "@/generated/prisma/enums"
@@ -70,9 +71,15 @@ export function MyAppointmentCard({
           <span className="type-h2 leading-7">{day}</span>
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-          <Link href={`/agendamento/${code}${q}`} className="type-h3 break-words hover:underline">
-            {serviceTitle}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href={`/agendamento/${code}${q}`}
+              className="type-h3 min-w-0 break-words hover:underline"
+            >
+              {serviceTitle}
+            </Link>
+            {packageSession && <Badge variant="magenta">Pacote</Badge>}
+          </div>
           <p className="type-body text-secondary-txt">
             {weekday} · {fmtRange(startsAt, serviceEndsAt, timezone)}
           </p>

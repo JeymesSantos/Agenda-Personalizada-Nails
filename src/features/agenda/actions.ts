@@ -108,6 +108,8 @@ const createSchema = z.object({
   clientId: z.string().optional().or(z.literal("")),
   clientName: z.string().trim().optional().or(z.literal("")),
   clientWhatsapp: z.string().optional().or(z.literal("")),
+  packageTemplateId: z.string().max(128).optional().or(z.literal("")),
+  packageSessionId: z.string().max(128).optional().or(z.literal("")),
 })
 
 export async function createAppointmentAction(
@@ -121,9 +123,41 @@ export async function createAppointmentAction(
     clientId: formData.get("clientId") ?? "",
     clientName: formData.get("clientName") ?? "",
     clientWhatsapp: formData.get("clientWhatsapp") ?? "",
+    packageTemplateId: formData.get("packageTemplateId") ?? "",
+    packageSessionId: formData.get("packageSessionId") ?? "",
   })
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos." }
   const v = parsed.data
+  if (v.packageTemplateId && v.packageSessionId)
+    return { error: "Escolha um pacote ou uma sessão já contratada." }
+  const service = await prisma.service.findFirst({
+    where: { id: v.serviceId, businessId: business.id },
+    select: { id: true },
+  })
+  if (!service) return { error: "Serviço não encontrado." }
+  if (v.packageSessionId) {
+    const session = await prisma.packageSession.findFirst({
+      where: {
+        id: v.packageSessionId,
+        serviceId: v.serviceId,
+        package: { businessId: business.id, clientId: v.clientId || "" },
+      },
+      select: { id: true },
+    })
+    if (!session) return { error: "Sessão não encontrada para esta cliente." }
+  }
+  if (v.packageTemplateId) {
+    const template = await prisma.packageTemplate.findFirst({
+      where: {
+        id: v.packageTemplateId,
+        businessId: business.id,
+        active: true,
+        items: { some: { serviceId: v.serviceId } },
+      },
+      select: { id: true },
+    })
+    if (!template) return { error: "Pacote indisponível para este serviço." }
+  }
 
   let clientId = v.clientId || ""
   if (!clientId) {
@@ -132,6 +166,7 @@ export async function createAppointmentAction(
     if (!wa.success) return { error: wa.error.issues[0]?.message ?? "WhatsApp inválido." }
     const existing = await prisma.user.findUnique({ where: { whatsapp: wa.data } })
     if (existing) {
+      if (existing.role !== "CLIENT") return { error: "Este WhatsApp não pertence a uma cliente." }
       clientId = existing.id
     } else {
       const created = await prisma.user.create({
@@ -142,6 +177,11 @@ export async function createAppointmentAction(
   }
 
   try {
+    const client = await prisma.user.findFirst({
+      where: { id: clientId, role: "CLIENT" },
+      select: { id: true },
+    })
+    if (!client) return { error: "Cliente não encontrada." }
     const a = await bookAppointment({
       businessId: business.id,
       clientId,
@@ -150,8 +190,11 @@ export async function createAppointmentAction(
       origin: "ADMIN",
       status: "CONFIRMED",
       note: v.note || null,
+      packageTemplateId: v.packageTemplateId || undefined,
+      packageSessionId: v.packageSessionId || undefined,
     })
     revalidateAgenda()
+    revalidatePath(`/admin/clientes/${clientId}`)
     return { success: `Agendamento ${a.code} criado.`, id: a.id }
   } catch (error) {
     if (error instanceof BookingError) return { error: error.message }

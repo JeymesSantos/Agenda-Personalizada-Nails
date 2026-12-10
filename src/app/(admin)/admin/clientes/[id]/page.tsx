@@ -94,7 +94,7 @@ export default async function ClientePage({ params }: PageProps<"/admin/clientes
               </Button>
             ) : null}
             <Button asChild>
-              <Link href={`/admin/agenda?novo=1&cliente=${c.id}`}>
+              <Link href={`/admin/agenda/novo?cliente=${c.id}`}>
                 <PlusIcon /> Agendar
               </Link>
             </Button>

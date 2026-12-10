@@ -7,6 +7,7 @@ import {
 } from "lucide-react"
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
+import { Badge } from "@/components/ui/badge"
 import { InviteClientButton } from "@/features/clients/components/invite-client-button"
 import { AppointmentNotices } from "@/components/ui/appointment-notices"
 import { StatusBadge } from "@/components/ui/status-badge"
@@ -18,7 +19,7 @@ import { ReminderList } from "@/features/reminders/components/reminder-list"
 import { reminderText, whatsappLink } from "@/features/reminders/templates"
 import type { getAppointmentDetail } from "../queries"
 import { AppointmentActions } from "./appointment-actions"
-import type { ServiceOption } from "./new-appointment-dialog"
+import type { ServiceOption } from "../booking-types"
 
 type Detail = NonNullable<Awaited<ReturnType<typeof getAppointmentDetail>>>
 
@@ -107,10 +108,13 @@ export function AppointmentPanel({
       </div>
       <StatusBadge status={a.status} className="w-fit" />
       {a.packageSession && (
-        <p className="type-body text-pink-300">
-          {a.packageSession.package.title} · Sessão {a.packageSession.position}/
-          {a.packageSession.package._count.sessions}
-        </p>
+        <div className="flex flex-col gap-2">
+          <Badge variant="magenta">Pacote</Badge>
+          <p className="type-body text-pink-300">
+            {a.packageSession.package.title} · Sessão {a.packageSession.position}/
+            {a.packageSession.package._count.sessions}
+          </p>
+        </div>
       )}
       {!a.client.passwordHash ? <InviteClientButton clientId={a.clientId} /> : null}
 

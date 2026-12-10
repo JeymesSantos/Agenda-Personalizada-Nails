@@ -1,4 +1,6 @@
 import Link from "next/link"
+import { redirect } from "next/navigation"
+import { PlusIcon } from "lucide-react"
 import { addDays, addMonths } from "date-fns"
 
 import { PageHeader } from "@/components/layout/page-header"
@@ -7,7 +9,6 @@ import { AgendaGrid } from "@/features/agenda/components/agenda-grid"
 import { AgendaToolbar } from "@/features/agenda/components/agenda-toolbar"
 import { AppointmentPanel } from "@/features/agenda/components/appointment-panel"
 import { MonthGrid } from "@/features/agenda/components/month-grid"
-import { NewAppointmentDialog } from "@/features/agenda/components/new-appointment-dialog"
 import { PanelHost } from "@/features/agenda/components/panel-host"
 import {
   dayKey,
@@ -27,6 +28,12 @@ export const metadata = { title: "Agenda" }
 export default async function AgendaPage({ searchParams }: PageProps<"/admin/agenda">) {
   const user = await requireAdmin()
   const sp = await searchParams
+  if (sp.novo === "1") {
+    const query = new URLSearchParams()
+    if (typeof sp.cliente === "string") query.set("cliente", sp.cliente)
+    if (typeof sp.data === "string") query.set("data", sp.data)
+    redirect(`/admin/agenda/novo?${query}`)
+  }
   const business = await prisma.business.findUniqueOrThrow({ where: { ownerId: user.id } })
   const timezone = business.timezone
   const now = new Date()
@@ -40,13 +47,6 @@ export default async function AgendaPage({ searchParams }: PageProps<"/admin/age
     listVisibleServices(business.id),
     selectedId ? getAppointmentDetail(business.id, selectedId) : Promise.resolve(null),
   ])
-  const preClient =
-    typeof sp.cliente === "string"
-      ? await prisma.user.findFirst({
-          where: { id: sp.cliente, role: "CLIENT" },
-          select: { id: true, name: true, whatsapp: true, passwordHash: true },
-        })
-      : null
 
   const step = view === "dia" ? 1 : view === "semana" ? 7 : 0
   const prev = view === "mes" ? addMonths(anchor, -1) : addDays(anchor, -step)
@@ -65,21 +65,12 @@ export default async function AgendaPage({ searchParams }: PageProps<"/admin/age
             <Button asChild variant="secondary" className="hidden sm:inline-flex">
               <Link href="/admin/disponibilidade?bloquear=1">Bloquear / liberar</Link>
             </Button>
-            <NewAppointmentDialog
-              services={services}
-              todayYmd={todayYmd}
-              defaultOpen={sp.novo === "1"}
-              initialClient={
-                preClient
-                  ? {
-                      id: preClient.id,
-                      name: preClient.name,
-                      whatsapp: preClient.whatsapp,
-                      registered: Boolean(preClient.passwordHash),
-                    }
-                  : null
-              }
-            />
+            <Button asChild>
+              <Link href={`/admin/agenda/novo?data=${dayKey(anchor, timezone)}`}>
+                <PlusIcon />
+                Novo agendamento
+              </Link>
+            </Button>
           </>
         }
       />
