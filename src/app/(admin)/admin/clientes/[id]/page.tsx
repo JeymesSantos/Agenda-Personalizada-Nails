@@ -141,19 +141,6 @@ export default async function ClientePage({ params }: PageProps<"/admin/clientes
           <ClientPackages packages={packages} adminClientId={c.id} timezone={tz} />
           <Card>
             <CardHeader>
-              <CardTitle>Acesso à conta</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ClientAccessLink
-                key={`${c.whatsapp}-${Boolean(c.passwordHash)}`}
-                clientId={c.id}
-                registered={Boolean(c.passwordHash)}
-                hasWhatsapp={Boolean(c.whatsapp)}
-              />
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
               <CardTitle>Próximos ({profile.upcoming.length})</CardTitle>
             </CardHeader>
             <CardContent>
@@ -204,6 +191,19 @@ export default async function ClientePage({ params }: PageProps<"/admin/clientes
           </Card>
         </div>
       </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>Acesso à conta</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ClientAccessLink
+            key={`${c.whatsapp}-${Boolean(c.passwordHash)}`}
+            clientId={c.id}
+            registered={Boolean(c.passwordHash)}
+            hasWhatsapp={Boolean(c.whatsapp)}
+          />
+        </CardContent>
+      </Card>
     </main>
   )
 }

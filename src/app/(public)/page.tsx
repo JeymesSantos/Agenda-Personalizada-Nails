@@ -2,6 +2,7 @@ import { photoPosition } from "@/lib/media-focus"
 import type { Metadata } from "next"
 import Image from "next/image"
 import Link from "next/link"
+import { cn } from "cn"
 import {
   AtSignIcon,
   ChevronRightIcon,
@@ -21,6 +22,15 @@ import {
   listFeaturedPhotos,
   listPublicServices,
 } from "@/features/public/queries"
+
+const DESKTOP_PHOTO_LAYOUT = [
+  "col-start-1 row-start-1 row-span-3",
+  "col-start-2 row-start-1 row-span-3",
+  "col-start-3 row-start-1 row-span-2",
+  "col-start-1 row-start-4 row-span-2",
+  "col-start-2 row-start-4 row-span-2",
+  "col-start-3 row-start-3 row-span-3",
+]
 
 export async function generateMetadata(): Promise<Metadata> {
   const b = await getPublicBusinessOrThrow()
@@ -78,12 +88,13 @@ export default async function HomePage() {
   const b = await getPublicBusinessOrThrow()
   const [services, photos, nextSlots, packages] = await Promise.all([
     listPublicServices(b.id),
-    listFeaturedPhotos(b.id, 4, 12),
+    listFeaturedPhotos(b.id, 6, 12),
     getNextFreeSlots(b.id, b.timezone, 3),
     listPublicPackages(b.id),
   ])
   /* só o que o componente cliente precisa */
   const featured = photos.map((p) => ({ id: p.id, url: p.url, caption: p.caption }))
+  const desktopPhotoSlots = photos.length >= 6 ? 6 : Math.min(4, photos.length)
   const instagramUrl = b.instagram ? `https://instagram.com/${b.instagram}` : null
   const whatsappUrl = b.whatsapp ? `https://wa.me/55${b.whatsapp}` : null
 
@@ -202,14 +213,20 @@ export default async function HomePage() {
       {/* ocupa a altura da tela abaixo do cabeçalho (88px) com o conteúdo centralizado; as fotos ficam no fundo do layout */}
       <section className="hidden min-h-[calc(100dvh-88px)] flex-col justify-center px-10 pt-16 pb-20 lg:flex xl:px-20">
         {/* a coluna das fotos cresce com a tela (até 44% em telas largas) */}
-        <div className="mx-auto grid w-full max-w-[1280px] grid-cols-[minmax(0,1fr)_minmax(0,460px)] items-center gap-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,40%)] xl:gap-16 2xl:max-w-[1600px] 2xl:grid-cols-[minmax(0,1fr)_minmax(0,44%)]">
-          <div className="flex flex-col gap-6">
+        <div
+          className={cn(
+            "mx-auto grid w-full max-w-[1280px] items-center gap-10 2xl:max-w-[1760px]",
+            photos.length > 0 &&
+              "grid-cols-[minmax(0,1fr)_minmax(0,460px)] xl:grid-cols-[minmax(0,1fr)_minmax(0,40%)] xl:gap-16 2xl:grid-cols-[minmax(0,1fr)_minmax(0,44%)]",
+          )}
+        >
+          <div className="flex min-w-0 flex-col gap-6">
             <p className="display-label text-pink-300">Nail designer · Agenda online</p>
-            <h1 className="display-xl">{b.name}</h1>
+            <h1 className="display-xl break-words">{b.name}</h1>
             {b.description ? (
               <p className="type-body-l text-secondary-txt max-w-[640px]">{b.description}</p>
             ) : null}
-            <div className="flex items-center gap-4">
+            <div className="flex flex-wrap items-center gap-4">
               <Button asChild size="lg">
                 <Link href="/agendar">Agendar horário</Link>
               </Button>
@@ -217,7 +234,7 @@ export default async function HomePage() {
                 <Link href="/portfolio">Ver portfólio</Link>
               </Button>
             </div>
-            <dl className="mt-4 flex items-start gap-10">
+            <dl className="mt-4 flex flex-wrap items-start gap-x-10 gap-y-4">
               {b.statsAppointments ? (
                 <div>
                   <dt className="type-kpi">{b.statsAppointments}</dt>
@@ -236,31 +253,32 @@ export default async function HomePage() {
               </div>
             </dl>
           </div>
-          {/* 4 quadros que rodam pelas demais fotos de destaque; altura presa à tela para a grade nunca estourar o hero */}
-          <div className="grid h-[clamp(440px,calc(100dvh-88px-176px),820px)] grid-cols-2 grid-rows-2 gap-4 py-6">
-            {Array.from({ length: Math.min(4, photos.length) }, (_, slot) => (
-              <RotatingPhotoTile
-                key={slot}
-                photos={featured}
-                slot={slot}
-                slots={4}
-                sizes="(min-width: 1024px) 260px, 33vw"
-                className={
-                  /* 1º e 4º quadros mais altos que a célula: um sobe, o outro desce */
-                  slot === 0
-                    ? "h-[calc(100%+5rem)] -translate-y-20"
-                    : slot === 3
-                      ? "h-[calc(100%+5rem)]"
-                      : "h-full"
-                }
-              />
-            ))}
-          </div>
+          {/* Seis quadros nas três colunas do mosaico; poucos trabalhos mantêm a grade menor. */}
+          {photos.length > 0 ? (
+            <div
+              aria-label="Destaques do portfólio"
+              className={cn(
+                "grid h-[clamp(440px,calc(100dvh-88px-176px),820px)] min-w-0 gap-4 py-6",
+                desktopPhotoSlots === 6 ? "grid-cols-3 grid-rows-5" : "grid-cols-2 grid-rows-2",
+              )}
+            >
+              {Array.from({ length: desktopPhotoSlots }, (_, slot) => (
+                <RotatingPhotoTile
+                  key={slot}
+                  photos={featured}
+                  slot={slot}
+                  slots={desktopPhotoSlots}
+                  sizes="(min-width: 1536px) 15vw, (min-width: 1024px) 20vw, 33vw"
+                  className={cn("h-full", desktopPhotoSlots === 6 && DESKTOP_PHOTO_LAYOUT[slot])}
+                />
+              ))}
+            </div>
+          ) : null}
         </div>
       </section>
 
       <section className="hidden px-10 pb-20 lg:block xl:px-20">
-        <div className="mx-auto flex max-w-[1280px] flex-col gap-8">
+        <div className="mx-auto flex max-w-[1760px] flex-col gap-8">
           <div className="flex items-end justify-between">
             <div>
               <p className="display-label text-pink-300">Catálogo</p>
@@ -270,11 +288,18 @@ export default async function HomePage() {
               Ver todos os serviços →
             </Link>
           </div>
-          <div className="grid grid-cols-4 gap-5">
-            {services.slice(0, 4).map((s) => (
+          <div className="grid grid-cols-3 gap-5 min-[90rem]:grid-cols-4 min-[120rem]:grid-cols-5">
+            {services.slice(0, 5).map((s, index) => (
               <ServiceCard
                 key={s.id}
                 href={`/agendar/${s.id}/horario`}
+                className={
+                  index === 4
+                    ? "hidden min-[120rem]:flex"
+                    : index === 3
+                      ? "hidden min-[90rem]:flex"
+                      : undefined
+                }
                 service={{
                   id: s.id,
                   title: s.title,
@@ -292,7 +317,7 @@ export default async function HomePage() {
       </section>
       {packages.length > 0 && (
         <section aria-label="Pacotes de serviços" className="px-5 pb-10 lg:px-10 lg:pb-20 xl:px-20">
-          <div className="mx-auto flex max-w-[1280px] flex-col gap-5">
+          <div className="mx-auto flex max-w-[1760px] flex-col gap-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
                 <p className="display-label text-pink-300">Mais sessões para você</p>

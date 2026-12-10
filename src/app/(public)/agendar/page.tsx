@@ -18,7 +18,7 @@ export default async function AgendarPage() {
   ])
 
   return (
-    <main className="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-5 pt-8 pb-10 lg:px-10 lg:pt-12">
+    <main className="mx-auto flex w-full max-w-[1920px] flex-col gap-6 px-5 pt-8 pb-10 lg:px-10 lg:pt-12 xl:px-20">
       <Stepper
         steps={["Serviço", "Data e horário", "Seus dados"]}
         current={0}

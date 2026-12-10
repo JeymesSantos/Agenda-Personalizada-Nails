@@ -72,7 +72,10 @@ export function MyAppointmentCard({
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <Link href={`/agendamento/${code}${q}`} className="type-h3 min-w-0 hover:underline">
+            <Link
+              href={`/agendamento/${code}${q}`}
+              className="type-h3 min-w-0 break-words hover:underline"
+            >
               {serviceTitle}
             </Link>
             {packageSession && <Badge variant="magenta">Pacote</Badge>}
@@ -81,11 +84,11 @@ export function MyAppointmentCard({
             {weekday} · {fmtRange(startsAt, serviceEndsAt, timezone)}
           </p>
           <StatusBadge status={status} className="w-fit" />
-          {packageLabel && <p className="type-body text-pink-300">{packageLabel}</p>}
+          {packageLabel && <p className="type-body break-words text-pink-300">{packageLabel}</p>}
         </div>
       </div>
       {editable ? (
-        <div className={packageSession ? "grid grid-cols-2 gap-2" : "grid grid-cols-3 gap-2"}>
+        <div className="flex flex-wrap gap-2 [&>[data-slot=button]]:flex-1">
           <Button asChild variant="soft" size="sm" disabled={!changeAllowed}>
             <Link href={`/meus-horarios/${id}/remarcar${q}`}>
               <RepeatIcon /> Remarcar

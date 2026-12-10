@@ -23,7 +23,13 @@ const IOS_STEPS = [
   { icon: CheckIcon, text: "Confirme em Adicionar" },
 ]
 
-export function InstallCard({ className }: { className?: string }) {
+export function InstallCard({
+  className,
+  layout = "stacked",
+}: {
+  className?: string
+  layout?: "stacked" | "banner"
+}) {
   const { variant, status, message, install, openGuide, cardDismissed, dismissCard } = useInstall()
   if (!variant || variant === "manual") return null
   if (variant !== "internal" && cardDismissed) return null
@@ -36,12 +42,15 @@ export function InstallCard({ className }: { className?: string }) {
       body: "Você está no navegador de outro app. Abra no Chrome ou Safari para instalar.",
     },
   }[variant]
+  const banner = layout === "banner" && variant === "native"
 
   return (
     <section
       aria-label="Instalar aplicativo"
       className={cn(
         "border-magenta-500/50 bg-surface flex flex-col gap-3.5 rounded-[20px] border p-4",
+        banner &&
+          "lg:border-subtle lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-center lg:gap-x-6 lg:gap-y-2",
         className,
       )}
     >
@@ -114,7 +123,10 @@ export function InstallCard({ className }: { className?: string }) {
         </Button>
       )}
 
-      <p role="status" className="type-body text-secondary-txt empty:hidden">
+      <p
+        role="status"
+        className={cn("type-body text-secondary-txt empty:hidden", banner && "lg:col-span-2")}
+      >
         {message}
       </p>
     </section>
