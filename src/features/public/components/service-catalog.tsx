@@ -53,8 +53,8 @@ export function ServiceCatalog({
   })
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-5">
+      <div className="flex flex-col gap-2 lg:max-w-xl">
         <Label htmlFor="busca">Buscar</Label>
         <Input
           id="busca"
@@ -94,7 +94,7 @@ export function ServiceCatalog({
           description="Tente outra palavra ou categoria."
         />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid min-w-0 grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 min-[90rem]:grid-cols-4 min-[120rem]:grid-cols-5">
           {filtered.map((s) => (
             <ServiceCard
               key={s.id}
