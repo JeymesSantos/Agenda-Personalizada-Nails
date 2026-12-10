@@ -17,7 +17,7 @@ for (const registered of [true, false]) {
     )
     expect(client).not.toBeNull()
     await loginAdmin(page)
-    for (const width of [320, 390, 768, 1440, 1920]) {
+    for (const width of [320, 390, 768, 1062, 1440, 1920]) {
       await page.setViewportSize({ width, height: 1000 })
       await page.goto(`/admin/clientes/${client!.id}`)
       await page
@@ -50,6 +50,16 @@ for (const registered of [true, false]) {
         false,
       )
       expect(dimensions.outsideMain, `Colunas ultrapassam a ficha em ${width}px`).toBe(false)
+      const cards = page.locator('main [data-slot="card"]')
+      const access = cards.filter({ hasText: "Acesso à conta" })
+      await expect(cards.last().getByText("Acesso à conta", { exact: true })).toBeVisible()
+      const placement = await access.evaluate((node) => {
+        const top = node.getBoundingClientRect().top
+        return Array.from(document.querySelectorAll('main [data-slot="card"]'))
+          .filter((card) => card !== node)
+          .every((card) => card.getBoundingClientRect().bottom <= top)
+      })
+      expect(placement, `Acesso deve ficar abaixo de todos os blocos em ${width}px`).toBe(true)
       await expect(page.getByRole("button", { name: "Copiar mensagem com link" })).toBeVisible()
       await page.screenshot({ path: testInfo.outputPath(`acesso-${width}.png`), fullPage: true })
     }
